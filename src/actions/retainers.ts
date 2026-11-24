@@ -6,6 +6,7 @@ import { getCurrentUser } from '@/actions/auth'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { cycleFor, nextCycleStart, type Cycle } from '@/lib/retainers/cycle'
+import { retainerOwnershipError } from '@/lib/retainers/writeGuards'
 import { deriveRecapDefaults, mergeRecap, RECAP_CATEGORY_LABEL, type RecapData } from '@/lib/retainers/recap'
 import { deriveScopeRecapDefaults, mergeScopeRecap, type ScopeRecapData } from '@/lib/retainers/scopeRecap'
 import { getStripe } from '@/lib/stripe'
@@ -1866,22 +1867,8 @@ export async function logHours(input: {
     // Hours are only ever logged against a real retainer of this client. Without
     // one there are no terms to freeze, and the entry would later be billed at the
     // default rates instead (Finn, 2026-11-02).
-    if (!raw) {
-      return {
-        success: false as const,
-        error: `Retainer ${input.retainerId} not found. Hours must be logged against an existing retainer; nothing was logged.`,
-      }
-    }
-    const retainerClient =
-      typeof raw.clientAccount === 'object' && raw.clientAccount
-        ? String((raw.clientAccount as { id?: unknown }).id)
-        : String(raw.clientAccount ?? '')
-    if (retainerClient !== String(input.clientAccountId)) {
-      return {
-        success: false as const,
-        error: `Retainer ${input.retainerId} does not belong to client account ${input.clientAccountId}; nothing was logged.`,
-      }
-    }
+    const ownership = retainerOwnershipError(raw, input.retainerId, input.clientAccountId)
+    if (ownership || !raw) return { success: false as const, error: ownership ?? 'Retainer not found' }
     const retainer = await settleRetainer(payload, raw, now)
     const locked = historyLockError(retainer)
     if (locked) return { success: false as const, error: locked }
@@ -1943,6 +1930,13 @@ export async function createDraft(input: {
     const draftFor = (await payload
       .findByID({ collection: 'retainers', id: input.retainerId, depth: 0 })
       .catch(() => null)) as RetainerDoc | null
+    // Same pairing rule as logHours: a draft seeds this client's next-cycle
+    // priorities in their recap, so it must sit on this client's retainer.
+    const draftOwnership = retainerOwnershipError(draftFor, input.retainerId, input.clientAccountId, {
+      noun: 'Planned work must be added',
+      nothing: 'nothing was planned',
+    })
+    if (draftOwnership) return { success: false as const, error: draftOwnership }
     const draftLocked = historyLockError(draftFor)
     if (draftLocked) return { success: false as const, error: draftLocked }
 
