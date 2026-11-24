@@ -302,7 +302,8 @@ export function registerOrcaclubTools(server: McpServer): void {
       description:
         'Record work already done. Logged hours count against the monthly cap. Write the description the way ' +
         'the client should read it — every recap seeds its bucket notes from these strings, so a terse entry ' +
-        'costs you twice.',
+        'costs you twice. The date must fall in the current billing cycle, and is refused once next month\'s ' +
+        "invoice (which bills this cycle's overage) has been sent.",
       inputSchema: writeSchema({
         retainerId: z.string(),
         clientAccountId: z.string(),
@@ -323,7 +324,8 @@ export function registerOrcaclubTools(server: McpServer): void {
       title: 'Plan work (draft entry)',
       description:
         'Add planned, not-yet-done work. Drafts carry an hour estimate but never count against the cap, and ' +
-        "they seed the next cycle's priorities in its recap.",
+        "they seed the next cycle's priorities in its recap. The date may be in the current or a later cycle, " +
+        'never a closed one. The retainer must belong to clientAccountId.',
       inputSchema: writeSchema({
         retainerId: z.string(),
         clientAccountId: z.string(),
@@ -344,7 +346,8 @@ export function registerOrcaclubTools(server: McpServer): void {
       description:
         'Amend an existing entry — most usefully, rewrite a terse description into something client-readable, ' +
         'which improves this recap and every future one. Entries on a closed retainer are billed history and ' +
-        'are rejected.',
+        'are rejected. Changing the hours or date of a logged entry is only allowed inside the current, not yet ' +
+        'invoiced cycle (old and new date); wording edits work on any cycle.',
       inputSchema: writeSchema({
         id: z.string(),
         date: z.string().optional(),
