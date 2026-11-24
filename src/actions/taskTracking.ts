@@ -20,6 +20,7 @@ import { computeProgress, type Progress } from '@/lib/tasks/progress'
 import { lexicalToPlainText, plainTextToLexical } from '@/lib/tasks/richText'
 import { claimFilter, claimKind, claimRefusal, claimUpdate, isTaskId } from '@/lib/tasks/claim'
 import { taskAdminUrl } from '@/lib/tasks/url'
+import { trackedUpdateError } from '@/lib/tasks/qaGate'
 import {
   cardsEnabled,
   findCard,
@@ -465,6 +466,9 @@ export async function updateTrackedTask(input: {
       user,
       overrideAccess: false,
     })) as Record<string, any>
+
+    const gateError = trackedUpdateError(input, current)
+    if (gateError) return fail(gateError)
 
     // Moving a task re-runs the create-time match on the resulting pair, so it can
     // never end up on another client's project or package, or on a missing one.

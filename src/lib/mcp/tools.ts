@@ -681,7 +681,9 @@ export function registerOrcaclubTools(server: McpServer): void {
         'existing QA record. Completing a tracked task (one with a ccqTaskId) needs qa.status "pass" plus qa.commit or qa.reportLink. ' +
         'lead can change; deliverables/checklist/screens replace the whole list (to add, edit, drop or reorder single ' +
         'items use task_add_items). ask is locked once set; askUpdates and changes are append-only (task_add_items). ' +
-        'Every edit bumps version and writes one changes line. Completing needs every non-dropped item done.',
+        'Every edit bumps version and writes one changes line. Completing needs every non-dropped item done. ' +
+        "A tracked task's ccqTaskId can't be cleared, and a deliverables/checklist list that has rows can't be emptied " +
+        '(drop items with a dropReason via task_add_items).',
       inputSchema: writeSchema({
         id: z.string(),
         title: z.string().min(1).optional(),

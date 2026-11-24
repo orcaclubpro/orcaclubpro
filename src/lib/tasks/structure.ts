@@ -291,6 +291,27 @@ export function closeGateMissing(t: Record<string, any>): string[] {
   return miss
 }
 
+/**
+ * The task the close gate judges for a write that completes it: the merged doc,
+ * except that a list this same write replaces keeps the stored rows it drops
+ * (by id) in the judgment. So completing in the write that empties or rewrites
+ * deliverables/checklist can't skip open items (audit 2026-11-24).
+ */
+export function closeGateSubject(
+  data: Record<string, any>,
+  originalDoc: Record<string, any> | undefined | null,
+): Record<string, any> {
+  const merged: Record<string, any> = { ...(originalDoc ?? {}), ...data }
+  for (const key of ['deliverables', 'checklist'] as const) {
+    if (data[key] === undefined) continue
+    const next: any[] = Array.isArray(data[key]) ? data[key] : []
+    const stored: any[] = Array.isArray(originalDoc?.[key]) ? originalDoc[key] : []
+    const kept = new Set(next.map((r) => String(r?.id ?? '')).filter(Boolean))
+    merged[key] = [...next, ...stored.filter((r) => !kept.has(String(r?.id ?? '')))]
+  }
+  return merged
+}
+
 // ── Row builders ──────────────────────────────────────────────────────────────
 
 const statusOf = (i: { status?: unknown; done?: unknown }): ItemStatus =>
