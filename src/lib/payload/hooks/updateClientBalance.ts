@@ -5,6 +5,7 @@
 
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook } from 'payload'
 import { retryOnTransientError } from '@/lib/stripe/retry'
+import { MONEY_RECALC_CONTEXT } from '@/lib/payload/access/mcpMoney'
 
 /**
  * Updates client account balance after order creation or update
@@ -82,7 +83,7 @@ export const updateClientBalance: CollectionAfterChangeHook = async ({
             totalOrders,
           },
           req, // Maintain transaction atomicity
-          context: { skipBalanceUpdate: true }, // Prevent infinite loop
+          context: { skipBalanceUpdate: true, ...MONEY_RECALC_CONTEXT }, // Prevent infinite loop
         })
       })
 
@@ -188,7 +189,7 @@ export const revertClientBalance: CollectionAfterDeleteHook = async ({
             totalOrders: allOrders.totalDocs,
           },
           req, // Maintain transaction atomicity
-          context: { skipBalanceUpdate: true },
+          context: { skipBalanceUpdate: true, ...MONEY_RECALC_CONTEXT },
         })
       })
 
