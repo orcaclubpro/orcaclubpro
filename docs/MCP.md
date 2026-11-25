@@ -177,8 +177,11 @@ reading a cycle, writing prose, saving, and moving to the next client is a termi
 | Context | `list_clients`, `get_retainer_portfolio`, `get_retainer_summary` |
 | Carbonara views (read-only Fedora mirror) | `ops_my_queue`, `ops_card_get`, `ops_waiting_on_chance`, `ops_machine_busy` |
 
-The `ops_*` tools return the text Fedora published to `POST /api/ops-views` (staff auth + `actor: "orca"`;
-stored in the optional cards database, `CARDS_DATABASE_URI`), unchanged. They have no write side and carry no
+The `ops_*` tools return the text Fedora published to `POST /api/ops-views` (staff auth + the publisher secret
+in the `x-ops-views-secret` header, matched against `OPS_VIEWS_PUBLISH_SECRET`, + `actor: "orca"`; stored in the
+optional cards database, `CARDS_DATABASE_URI`), unchanged, followed by a second content item
+`{"publishedAt": …}`. Each publish replaces only the views it carries and writes one `activity` row
+(`ops_views_publish`). Unset secret = publishing is refused. They have no write side and carry no
 finance data. They go away when the Carbonara MCP moves to Coolify.
 
 Recap drafts store **narrative only**. Every number — hours used, items shipped, per-bucket

@@ -4,7 +4,7 @@ import { adminOnly, adminOrAssigned, adminOrUser, staffOnlyField } from '../acce
 import { botContextField, guardBotContextWrite, stripBotContext } from '../fields/botContext'
 import { restoreStaffOnly, stripStaffOnly } from '../fields/staffOnlyFields'
 import { isValidActor } from '@/lib/mcp/actor'
-import { closeGateMissing } from '@/lib/tasks/structure'
+import { closeGateMissing, closeGateSubject } from '@/lib/tasks/structure'
 import { qaCompletionError } from '@/lib/tasks/qaGate'
 
 /**
@@ -80,8 +80,7 @@ export const appendOnlyNotes: CollectionBeforeChangeHook = ({ data, originalDoc,
  */
 export const closeGate: CollectionBeforeChangeHook = ({ data, originalDoc, context }) => {
   if (!data || data.status !== 'completed' || originalDoc?.status === 'completed' || context?.skipCloseGate) return data
-  const merged = { ...(originalDoc ?? {}), ...data }
-  const missing = closeGateMissing(merged)
+  const missing = closeGateMissing(closeGateSubject(data, originalDoc))
   if (missing.length) {
     throw new APIError(`Task can't complete yet; still open: ${missing.slice(0, 10).join('; ')}${missing.length > 10 ? ` (+${missing.length - 10} more)` : ''}`, 400)
   }

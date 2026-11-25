@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { adminOrUser, adminOnly } from '../access/index'
-import { MONEY_FIELD_ACCESS, RETAINER_MONEY, rejectMcpMoneyWrites, rejectDeniedMoneyWrites } from '../access/mcpMoney'
+import { MONEY_FIELD_ACCESS, RETAINER_MONEY, RETAINER_MCP_MONEY, rejectMcpMoneyWrites, rejectDeniedMoneyWrites } from '../access/mcpMoney'
 
 /**
  * Retainers Collection
@@ -35,7 +35,7 @@ const Retainers: CollectionConfig = {
     // 403 naming the money fields for MCP / non-admin access-checked writes (access/mcpMoney.ts).
     beforeOperation: [rejectDeniedMoneyWrites('retainers', RETAINER_MONEY)],
     // Money fields are read-only for MCP requests (access/mcpMoney.ts).
-    beforeChange: [rejectMcpMoneyWrites('retainers', RETAINER_MONEY)],
+    beforeChange: [rejectMcpMoneyWrites('retainers', RETAINER_MCP_MONEY)],
   },
   admin: {
     useAsTitle: 'tier',

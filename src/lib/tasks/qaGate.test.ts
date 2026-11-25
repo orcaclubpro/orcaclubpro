@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { qaCompletionError } from './qaGate'
+import { qaCompletionError, trackedUpdateError } from './qaGate'
 
 const run = (data: Record<string, any>, originalDoc: Record<string, any>) => {
   const err = qaCompletionError(data, originalDoc)
@@ -40,5 +40,28 @@ describe('close gate: tracked tasks complete on qa pass + commit or reportLink',
   test('untracked portal tasks and non-completing writes are unaffected', () => {
     expect(() => run({ status: 'completed' }, { status: 'in-progress' })).not.toThrow()
     expect(() => run({ status: 'in-progress' }, { ...tracked, status: 'pending' })).not.toThrow()
+  })
+})
+
+describe('close gate bypasses (audit 2026-11-24)', () => {
+  test('clearing ccqTaskId in the completing write does not skip the QA gate', () => {
+    expect(() => run({ status: 'completed', ccqTaskId: null }, tracked)).toThrow(/T261103-120329/)
+    expect(() => run({ status: 'completed', ccqTaskId: '' }, tracked)).toThrow()
+  })
+
+  test('task_update refuses clearing a stored ccqTaskId', () => {
+    expect(trackedUpdateError({ ccqTaskId: null }, tracked)).toMatch(/can't be cleared/)
+    expect(trackedUpdateError({ ccqTaskId: '  ' }, tracked)).toMatch(/can't be cleared/)
+    expect(trackedUpdateError({ ccqTaskId: 'T261124-000000' }, tracked)).toBeNull()
+    expect(trackedUpdateError({ ccqTaskId: null }, { status: 'pending' })).toBeNull()
+  })
+
+  test('task_update refuses emptying a list that has rows', () => {
+    const withItems = { deliverables: [{ id: 'a', text: 'x' }], checklist: [{ id: 'b', text: 'y' }] }
+    expect(trackedUpdateError({ deliverables: [] }, withItems)).toMatch(/deliverables can't be emptied/)
+    expect(trackedUpdateError({ checklist: [] }, withItems)).toMatch(/checklist can't be emptied/)
+    expect(trackedUpdateError({ checklist: [{ text: 'z' }] }, withItems)).toBeNull()
+    expect(trackedUpdateError({ deliverables: [] }, { deliverables: [] })).toBeNull()
+    expect(trackedUpdateError({}, withItems)).toBeNull()
   })
 })

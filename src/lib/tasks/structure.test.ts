@@ -4,6 +4,7 @@ import {
   buildAddItems,
   buildItem,
   closeGateMissing,
+  closeGateSubject,
   describeEdit,
   fromTemplate,
   intakeMissing,
@@ -327,5 +328,36 @@ describe('Now block', () => {
     expect(ownerSlice(t, desc, 'orca').now.map((n) => n.lane)).toEqual(['dev'])
     // named only inside a left-off line, so nothing waits on shaka
     expect(ownerSlice(t, desc, 'shaka').now).toEqual([])
+  })
+})
+
+describe('closeGateSubject: completing while rewriting items (audit 2026-11-24)', () => {
+  const stored = {
+    title: 'Hero',
+    status: 'in-progress',
+    deliverables: [{ id: 'd1', text: 'page', status: 'open' }],
+    checklist: [{ id: 'c1', text: 'qa', status: 'done' }],
+  }
+
+  test('emptying both lists in the completing write still judges the stored open items', () => {
+    const subject = closeGateSubject({ status: 'completed', deliverables: [], checklist: [] }, stored)
+    expect(closeGateMissing(subject)).toEqual(['deliverable [dev] page'])
+  })
+
+  test('replacing a list with a done row keeps the dropped stored rows in the judgment', () => {
+    const subject = closeGateSubject({ status: 'completed', deliverables: [{ id: 'new', text: 'x', status: 'done' }] }, stored)
+    expect(closeGateMissing(subject)).toEqual(['deliverable [dev] page'])
+  })
+
+  test('re-sending the same rows marked done passes', () => {
+    const subject = closeGateSubject(
+      { status: 'completed', deliverables: [{ id: 'd1', text: 'page', status: 'done' }] },
+      stored,
+    )
+    expect(closeGateMissing(subject)).toEqual([])
+  })
+
+  test('a write that leaves lists alone is the plain merge', () => {
+    expect(closeGateSubject({ status: 'completed' }, stored)).toEqual({ ...stored, status: 'completed' })
   })
 })

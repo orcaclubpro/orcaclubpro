@@ -302,7 +302,8 @@ export function registerOrcaclubTools(server: McpServer): void {
       description:
         'Record work already done. Logged hours count against the monthly cap. Write the description the way ' +
         'the client should read it — every recap seeds its bucket notes from these strings, so a terse entry ' +
-        'costs you twice.',
+        'costs you twice. The date must fall in the current billing cycle, and is refused once next month\'s ' +
+        "invoice (which bills this cycle's overage) has been sent.",
       inputSchema: writeSchema({
         retainerId: z.string(),
         clientAccountId: z.string(),
@@ -323,7 +324,8 @@ export function registerOrcaclubTools(server: McpServer): void {
       title: 'Plan work (draft entry)',
       description:
         'Add planned, not-yet-done work. Drafts carry an hour estimate but never count against the cap, and ' +
-        "they seed the next cycle's priorities in its recap.",
+        "they seed the next cycle's priorities in its recap. The date may be in the current or a later cycle, " +
+        'never a closed one. The retainer must belong to clientAccountId.',
       inputSchema: writeSchema({
         retainerId: z.string(),
         clientAccountId: z.string(),
@@ -344,7 +346,8 @@ export function registerOrcaclubTools(server: McpServer): void {
       description:
         'Amend an existing entry — most usefully, rewrite a terse description into something client-readable, ' +
         'which improves this recap and every future one. Entries on a closed retainer are billed history and ' +
-        'are rejected.',
+        'are rejected. Changing the hours or date of a logged entry is only allowed inside the current, not yet ' +
+        'invoiced cycle (old and new date); wording edits work on any cycle.',
       inputSchema: writeSchema({
         id: z.string(),
         date: z.string().optional(),
@@ -681,7 +684,9 @@ export function registerOrcaclubTools(server: McpServer): void {
         'existing QA record. Completing a tracked task (one with a ccqTaskId) needs qa.status "pass" plus qa.commit or qa.reportLink. ' +
         'lead can change; deliverables/checklist/screens replace the whole list (to add, edit, drop or reorder single ' +
         'items use task_add_items). ask is locked once set; askUpdates and changes are append-only (task_add_items). ' +
-        'Every edit bumps version and writes one changes line. Completing needs every non-dropped item done.',
+        'Every edit bumps version and writes one changes line. Completing needs every non-dropped item done. ' +
+        "A tracked task's ccqTaskId can't be cleared, and a deliverables/checklist list that has rows can't be emptied " +
+        '(drop items with a dropReason via task_add_items).',
       inputSchema: writeSchema({
         id: z.string(),
         title: z.string().min(1).optional(),
@@ -883,11 +888,19 @@ export function registerOrcaclubTools(server: McpServer): void {
   )
 
   // Carbonara read views (orcaclub-ops-mcp v3 stage 1a): Fedora's views, mirrored read-only. The text is returned
-  // exactly as Fedora published it (no re-encoding), so it matches the Fedora MCP byte for byte.
+  // exactly as Fedora published it (no re-encoding), so it matches the Fedora MCP byte for byte; when the snapshot
+  // was published is a second content item, so a reader can tell a stale mirror.
   const opsView = async (fn: () => Promise<OpsViewResult>): Promise<ToolResult> => {
     try {
       const r = await fn()
-      return r.ok ? { content: [{ type: 'text', text: r.text }] } : text({ error: r.error }, true)
+      return r.ok
+        ? {
+            content: [
+              { type: 'text', text: r.text },
+              { type: 'text', text: JSON.stringify({ publishedAt: r.publishedAt }) },
+            ],
+          }
+        : text({ error: r.error }, true)
     } catch (error) {
       return text({ error: error instanceof Error ? error.message : 'Unexpected error' }, true)
     }

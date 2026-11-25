@@ -5,12 +5,14 @@
  * and pushes them OUTBOUND to `POST /api/ops-views` (CARBONARA `core/board/http.py` publish_views). They are
  * stored here verbatim in the optional cards database (CARDS_DATABASE_URI, collection `ops_views`; not the Payload
  * board schema) and served by the read-only MCP tools ops_my_queue / ops_card_get / ops_waiting_on_chance /
- * ops_machine_busy. The tools return the stored text unchanged, so a bot without Fedora access (Marin, Finn, Toji)
- * reads exactly what Fedora's MCP returns. No write tool exists; the only writer is the publish route, behind the
- * existing staff auth plus the `orca` actor. Views carry no finance data (Fedora strips it before publishing).
+ * ops_machine_busy. The tools return the stored text unchanged (plus a separate `publishedAt` line), so a bot without
+ * Fedora access (Marin, Finn, Toji) reads exactly what Fedora's MCP returns. No write tool exists; the only writer is
+ * the publish route, behind staff auth, the `orca` actor AND the publisher secret (`OPS_VIEWS_PUBLISH_SECRET`, sent as
+ * the `x-ops-views-secret` header), which only Fedora holds: a staff session, API key or OAuth token alone can't
+ * publish. Views carry no finance data (Fedora strips it before publishing).
  * Retired when the Carbonara MCP moves to Coolify (stage 3).
  */
-import { createHash } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 
 export const VIEW_NAMES = ['my_queue', 'card_get', 'waiting_on_chance', 'machine_busy'] as const
 export type ViewName = (typeof VIEW_NAMES)[number]
@@ -18,6 +20,26 @@ export type Snapshot = { view: ViewName; key: string; text: string; sha256: stri
 
 /** The only actor that may publish (Fedora's publisher runs as orca). */
 export const PUBLISH_ACTORS = ['orca'] as const
+/** Header carrying the publisher secret on POST /api/ops-views. */
+export const PUBLISH_SECRET_HEADER = 'x-ops-views-secret'
+
+/**
+ * Is `given` the publisher secret? Timing-safe (both sides hashed to equal length first). Fails closed: an unset
+ * or short (< 32 chars) configured secret refuses every publish. Pure (unit-tested).
+ */
+export function publisherSecretOk(given: string | null | undefined, configured: string | null | undefined): boolean {
+  const want = (configured ?? '').trim()
+  if (want.length < 32 || typeof given !== 'string' || !given) return false
+  const a = createHash('sha256').update(given, 'utf8').digest()
+  const b = createHash('sha256').update(want, 'utf8').digest()
+  return timingSafeEqual(a, b)
+}
+
+/** The distinct views one publish carries: the stale-row sweep is scoped to these. */
+export function publishedViews(snaps: Array<{ view: string }>): string[] {
+  return [...new Set(snaps.map((s) => s.view))].sort()
+}
+
 export const MAX_SNAPSHOTS = 2000
 export const MAX_TEXT = 256 * 1024
 
@@ -77,22 +99,25 @@ export function checkPublish(body: unknown): CheckResult {
   return { ok: true, snapshots: out }
 }
 
-export type LookupResult = { ok: true; text: string } | { ok: false; error: string }
+export type LookupResult = { ok: true; text: string; publishedAt: string | null } | { ok: false; error: string }
+type Stored = { key: string; text: string; publishedAt?: string | null }
+
+const found = (s: Stored): LookupResult => ({ ok: true, text: s.text, publishedAt: s.publishedAt ?? null })
 
 /** Picks the snapshot for one tool call from the stored keys of that view. Pure (unit-tested). */
-export function pickSnapshot(view: ViewName, arg: string, stored: Array<{ key: string; text: string }>): LookupResult {
+export function pickSnapshot(view: ViewName, arg: string, stored: Stored[]): LookupResult {
   if (view === 'my_queue') {
     const bot = canonBot(arg)
     const hit = stored.find((s) => s.key === bot)
-    return hit ? { ok: true, text: hit.text } : { ok: false, error: `no published queue for ${bot}` }
+    return hit ? found(hit) : { ok: false, error: `no published queue for ${bot}` }
   }
   if (view === 'card_get') {
     const key = arg.trim().toLowerCase()
     if (!/^[0-9a-f]{8,24}$/.test(key)) return { ok: false, error: 'card must be a 24-hex board id or an 8+ hex prefix' }
     const hits = stored.filter((s) => s.key.startsWith(key))
     if (hits.length > 1) return { ok: false, error: `ambiguous card prefix ${key}: ${hits.map((h) => h.key).join(', ')}` }
-    return hits.length ? { ok: true, text: hits[0].text } : { ok: false, error: `no card ${key}` }
+    return hits.length ? found(hits[0]) : { ok: false, error: `no card ${key}` }
   }
   const hit = stored.find((s) => s.key === '')
-  return hit ? { ok: true, text: hit.text } : { ok: false, error: `no published ${view} snapshot yet` }
+  return hit ? found(hit) : { ok: false, error: `no published ${view} snapshot yet` }
 }

@@ -82,7 +82,17 @@ export interface MoneySpec {
   groups?: Record<string, readonly string[]>
   /** Values a money field may take on an MCP create (e.g. `status: 'draft'`). */
   createDefaults?: Record<string, unknown>
+  /**
+   * Fields recomputed from stored data by trusted hooks (e.g. `accountBalance` by
+   * updateClientBalance). `rejectMcpMoneyWrites` ignores them on a write whose
+   * context carries `MONEY_RECALC_CONTEXT`, which only server code can set, so
+   * the recalc still runs when the triggering request is MCP-marked.
+   */
+  recalc?: readonly string[]
 }
+
+/** Context a trusted hook passes when it rewrites a `recalc` field from stored data. */
+export const MONEY_RECALC_CONTEXT = { moneyRecalc: true } as const
 
 /** Empty money: unset, blank, or zero. */
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '' || v === 0
@@ -212,10 +222,12 @@ export function rejectDeniedMoneyWrites(
 export function rejectMcpMoneyWrites(slug: string, spec: MoneySpec): CollectionBeforeChangeHook {
   return ({ data, operation, originalDoc, req }) => {
     if (!data || !isMcpRequest(req)) return data
-    const changed =
+    const recalc = (req?.context as Record<string, unknown> | undefined)?.moneyRecalc === true ? spec.recalc ?? [] : []
+    const changed = (
       operation === 'create'
         ? moneyOnCreate(data, spec)
         : moneyDiff(originalDoc as Doc, { ...(originalDoc as Doc), ...data }, spec)
+    ).filter((path) => !recalc.includes(path))
     if (changed.length > 0) throw moneyError(slug, changed)
     return data
   }
@@ -243,6 +255,23 @@ export const RETAINER_MONEY: MoneySpec = {
   ],
 }
 
+/**
+ * MCP-only lock (beforeChange) on retainers: the fees above plus the plan's
+ * shape, which decides what is billed (audit 2026-11-24). Plan changes promoted
+ * by `settleRetainer` run outside the MCP marker (`runOutsideMcp`).
+ */
+export const RETAINER_MCP_MONEY: MoneySpec = {
+  fields: [
+    ...RETAINER_MONEY.fields,
+    'status',
+    'tier',
+    'hoursPerMonth',
+    'pendingTier',
+    'pendingHoursPerMonth',
+    'deactivateOn',
+  ],
+}
+
 export const ORDER_MONEY: MoneySpec = {
   fields: [
     'amount',
@@ -260,6 +289,18 @@ export const ORDER_MONEY: MoneySpec = {
 
 export const CLIENT_ACCOUNT_MONEY: MoneySpec = {
   fields: ['stripeCustomerId'],
+}
+
+/**
+ * MCP-only lock (beforeChange): the spec above plus fields the MCP tool layer
+ * already never writes (audit 2026-11-24). Kept out of `CLIENT_ACCOUNT_MONEY`,
+ * whose beforeOperation hook also binds non-admin staff in the admin panel,
+ * so their behavior is unchanged. `accountBalance` is rewritten by the balance
+ * hooks with `MONEY_RECALC_CONTEXT`.
+ */
+export const CLIENT_ACCOUNT_MCP_MONEY: MoneySpec = {
+  fields: [...CLIENT_ACCOUNT_MONEY.fields, 'defaultPaymentConfig', 'accountBalance'],
+  recalc: ['accountBalance'],
 }
 
 export const SERVICE_ITEM_MONEY: MoneySpec = {
