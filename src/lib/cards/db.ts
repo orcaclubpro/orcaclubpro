@@ -11,6 +11,7 @@
 import { MongoClient, type Db } from 'mongodb'
 
 import { eventsAdded, parseCard, parseEventLine, type ParsedEvent } from '@/lib/cards/parse'
+import { publishedViews } from '@/lib/cards/opsViews'
 
 const SERVER_TIMEOUT_MS = 2_000
 const WRITE_BUDGET_MS = 4_000
@@ -189,8 +190,9 @@ export function findTaskEvents(taskId: string, limit: number) {
 
 /**
  * Replaces the stored view snapshots with one publish (one row per view + key). Throws on failure: the publish
- * route reports it to Fedora, which retries on its next run. Rows a publish no longer carries (a closed card)
- * are dropped, so the mirror never serves a view Fedora stopped computing.
+ * route reports it to Fedora, which retries on its next run. Within each view the publish carries, rows it no
+ * longer carries (a closed card) are dropped, so the mirror never serves a view Fedora stopped computing. Views
+ * absent from the publish are left as they were.
  */
 export function storeOpsViews(snaps: Array<{ view: string; key: string; text: string; sha256: string }>) {
   return withBudget(
@@ -208,7 +210,8 @@ export function storeOpsViews(snaps: Array<{ view: string; key: string; text: st
         })),
         { ordered: false },
       )
-      await col.deleteMany({ publishedAt: { $lt: at } })
+      // Only the views this publish carries are swept: a publish of one view never empties the others.
+      await col.deleteMany({ view: { $in: publishedViews(snaps) }, publishedAt: { $lt: at } })
       return snaps.length
     }),
   )

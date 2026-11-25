@@ -888,11 +888,19 @@ export function registerOrcaclubTools(server: McpServer): void {
   )
 
   // Carbonara read views (orcaclub-ops-mcp v3 stage 1a): Fedora's views, mirrored read-only. The text is returned
-  // exactly as Fedora published it (no re-encoding), so it matches the Fedora MCP byte for byte.
+  // exactly as Fedora published it (no re-encoding), so it matches the Fedora MCP byte for byte; when the snapshot
+  // was published is a second content item, so a reader can tell a stale mirror.
   const opsView = async (fn: () => Promise<OpsViewResult>): Promise<ToolResult> => {
     try {
       const r = await fn()
-      return r.ok ? { content: [{ type: 'text', text: r.text }] } : text({ error: r.error }, true)
+      return r.ok
+        ? {
+            content: [
+              { type: 'text', text: r.text },
+              { type: 'text', text: JSON.stringify({ publishedAt: r.publishedAt }) },
+            ],
+          }
+        : text({ error: r.error }, true)
     } catch (error) {
       return text({ error: error instanceof Error ? error.message : 'Unexpected error' }, true)
     }

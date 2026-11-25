@@ -8,7 +8,14 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { canonBot, checkPublish, pickSnapshot, VIEW_NAMES } from '@/lib/cards/opsViews'
+import {
+  canonBot,
+  checkPublish,
+  pickSnapshot,
+  publishedViews,
+  publisherSecretOk,
+  VIEW_NAMES,
+} from '@/lib/cards/opsViews'
 
 const fixture = JSON.parse(readFileSync(join(import.meta.dir, '__fixtures__/ops-views.publish.json'), 'utf8'))
 const sha = (t: string) => createHash('sha256').update(t, 'utf8').digest('hex')
@@ -86,5 +93,45 @@ describe('the mirror has no write tool', () => {
       expect(block.includes('Read-only') || block.includes('read-only')).toBe(true)
     }
     expect(VIEW_NAMES.length).toBe(4)
+  })
+})
+
+describe('publisher identity and publish scope (audit 2026-11-24)', () => {
+  const secret = 'x'.repeat(40)
+
+  test('only the configured publisher secret may publish', () => {
+    expect(publisherSecretOk(secret, secret)).toBe(true)
+    expect(publisherSecretOk(secret + 'y', secret)).toBe(false)
+    expect(publisherSecretOk('', secret)).toBe(false)
+    expect(publisherSecretOk(null, secret)).toBe(false)
+  })
+
+  test('fails closed when the secret is unset or too short', () => {
+    expect(publisherSecretOk('anything', undefined)).toBe(false)
+    expect(publisherSecretOk('', '')).toBe(false)
+    expect(publisherSecretOk('short', 'short')).toBe(false)
+  })
+
+  test('the stale-row sweep is scoped to the views a publish carries', () => {
+    expect(publishedViews([{ view: 'my_queue' }, { view: 'card_get' }, { view: 'my_queue' }])).toEqual([
+      'card_get',
+      'my_queue',
+    ])
+    const src = readFileSync(join(import.meta.dir, 'db.ts'), 'utf8')
+    expect(src).toContain('deleteMany({ view: { $in: publishedViews(snaps) }, publishedAt: { $lt: at } })')
+  })
+
+  test('readers get publishedAt alongside the unchanged text', () => {
+    const r = pickSnapshot('waiting_on_chance', '', [{ key: '', text: 'T', publishedAt: '2026-11-24T00:00:00.000Z' }])
+    expect(r).toEqual({ ok: true, text: 'T', publishedAt: '2026-11-24T00:00:00.000Z' })
+    expect(pickSnapshot('machine_busy', '', [{ key: '', text: 'T' }])).toEqual({ ok: true, text: 'T', publishedAt: null })
+  })
+
+  test('the publish route checks the secret before reading the body', () => {
+    const src = readFileSync(join(import.meta.dir, '../../app/api/ops-views/route.ts'), 'utf8')
+    const secretAt = src.indexOf('publisherSecretOk(req.headers')
+    expect(secretAt).toBeGreaterThan(0)
+    expect(secretAt).toBeLessThan(src.indexOf('req.text()'))
+    expect(src).toContain('recordAgentWrite')
   })
 })
