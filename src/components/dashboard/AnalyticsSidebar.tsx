@@ -60,7 +60,7 @@ function InvoiceCard({ order }: { order: any }) {
       ? order.projectRef.name
       : (order.project as string | null) ?? null
 
-  const invoiceLabel = order.orderNumber ?? `INV-${String(order.id).slice(-6).toUpperCase()}`
+  const invoiceLabel = order.orderNumber ?? 'Draft'
   const { label: dueLabel, cls: dueCls } = dueBadge(order.dueDate)
 
   const handleSend = async () => {

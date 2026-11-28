@@ -103,39 +103,41 @@ export type OrderStatusCfg = {
   titleClass: string
 }
 
+// Theme tokens only (`--space-*`) — raw palette classes (emerald-400, text-white)
+// disappear on the light themes.
 export const ORDER_STATUS_CFG: Record<OrderStatusKey, OrderStatusCfg> = {
   paid: {
     label: 'Paid',
     icon: CheckCircle2,
-    iconColor: 'text-emerald-400',
-    dotClass: 'bg-emerald-400',
-    badgeClass: 'text-emerald-400 bg-emerald-400/[0.07] border-emerald-400/20',
-    amountClass: 'text-white',
-    cardClass: 'border-white/[0.08] hover:border-white/[0.13]',
-    lineClass: 'bg-emerald-400/20',
-    titleClass: 'text-white',
+    iconColor: 'text-[var(--space-status-ok)]',
+    dotClass: 'bg-[var(--space-status-ok)]',
+    badgeClass: 'text-[var(--space-status-ok)] bg-[var(--space-status-ok-soft)] border-[var(--space-status-ok-line)]',
+    amountClass: 'text-[var(--space-text-primary)]',
+    cardClass: 'border-[var(--space-border-hard)] hover:border-[var(--space-status-ok-line)]',
+    lineClass: 'bg-[var(--space-status-ok-line)]',
+    titleClass: 'text-[var(--space-text-primary)]',
   },
   pending: {
     label: 'Pending',
     icon: Clock,
-    iconColor: 'text-amber-400',
-    dotClass: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.55)]',
-    badgeClass: 'text-amber-400 bg-amber-400/[0.07] border-amber-400/20',
-    amountClass: 'text-amber-400',
-    cardClass: 'border-amber-400/20 hover:border-amber-400/30',
-    lineClass: 'bg-amber-400/30',
-    titleClass: 'text-white',
+    iconColor: 'text-[var(--space-status-warn)]',
+    dotClass: 'bg-[var(--space-status-warn)]',
+    badgeClass: 'text-[var(--space-status-warn)] bg-[var(--space-status-warn-soft)] border-[var(--space-status-warn-line)]',
+    amountClass: 'text-[var(--space-status-warn)]',
+    cardClass: 'border-[var(--space-status-warn-line)] hover:border-[var(--space-status-warn)]',
+    lineClass: 'bg-[var(--space-status-warn-line)]',
+    titleClass: 'text-[var(--space-text-primary)]',
   },
   cancelled: {
     label: 'Cancelled',
     icon: XCircle,
-    iconColor: 'text-red-400/60',
-    dotClass: 'bg-white/20',
-    badgeClass: 'text-gray-600 bg-white/[0.03] border-white/[0.08]',
-    amountClass: 'text-gray-600 line-through',
-    cardClass: 'border-white/[0.05] hover:border-white/[0.08]',
-    lineClass: 'bg-white/[0.07]',
-    titleClass: 'text-gray-500',
+    iconColor: 'text-[var(--space-status-danger)]',
+    dotClass: 'bg-[var(--space-status-idle)]',
+    badgeClass: 'text-[var(--space-text-tertiary)] bg-[var(--space-status-idle-soft)] border-[var(--space-status-idle-line)]',
+    amountClass: 'text-[var(--space-text-tertiary)] line-through',
+    cardClass: 'border-[var(--space-divider)] hover:border-[var(--space-border-hard)]',
+    lineClass: 'bg-[var(--space-divider)]',
+    titleClass: 'text-[var(--space-text-tertiary)]',
   },
 }
 

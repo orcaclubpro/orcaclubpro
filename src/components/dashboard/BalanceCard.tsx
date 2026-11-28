@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { ExternalLink } from 'lucide-react'
 import { orderDate } from '@/lib/dashboard/utils'
+import { summarizeOrders } from '@/lib/dashboard/summarizeOrders'
 
 export interface OrderSummary {
   id: string
@@ -64,27 +65,25 @@ function DonutSegment({
 export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: BalanceCardProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
 
-  const paidAmount = orders.filter(o => o.status === 'paid').reduce((s, o) => s + o.amount, 0)
-  const pendingAmount = orders.filter(o => o.status === 'pending').reduce((s, o) => s + o.amount, 0)
-  const cancelledAmount = orders.filter(o => o.status === 'cancelled').reduce((s, o) => s + o.amount, 0)
-  const total = paidAmount + pendingAmount + cancelledAmount
+  // Cancelled (void) invoices are excluded from every total, count and donut share.
+  const summary = summarizeOrders(orders)
+  const { paidAmount, pendingAmount, totalAmount, billedCount } = summary
 
   const pendingOrders = orders.filter(o => o.status === 'pending')
 
-  const paidPct = total > 0 ? paidAmount / total : (orders.length === 0 ? 0 : 1)
-  const pendingPct = total > 0 ? pendingAmount / total : 0
-  const cancelledPct = total > 0 ? cancelledAmount / total : 0
+  // A $0-only history still reads as fully paid rather than an empty ring.
+  const paidPct = totalAmount > 0 ? summary.paidPct : (billedCount === 0 ? 0 : 1)
+  const pendingPct = summary.pendingPct
 
   const paidOffset = 0
   const pendingOffset = paidPct
-  const cancelledOffset = paidPct + pendingPct
 
-  const hasOrders = orders.length > 0
+  const hasOrders = billedCount > 0
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-[var(--space-border-hard)] bg-[var(--space-bg-card)] p-6 sm:p-7">
       {pendingAmount > 0 && (
-        <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-amber-400/[0.06] blur-3xl pointer-events-none animate-pulse" />
+        <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-[var(--space-status-warn-soft)] blur-3xl pointer-events-none animate-pulse" />
       )}
 
       <div className="relative z-10">
@@ -99,14 +98,13 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
           <div className="relative shrink-0 w-24 h-24">
             <svg viewBox="0 0 100 100" className="w-full h-full">
               {/* Background track */}
-              <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="10" />
+              <circle cx="50" cy="50" r="40" fill="none" stroke="var(--space-divider)" strokeWidth="10" />
               {!hasOrders ? (
-                <DonutSegment pct={1} offset={0} color="rgba(255,255,255,0.05)" />
+                <DonutSegment pct={1} offset={0} color="var(--space-divider)" />
               ) : (
                 <>
-                  {paidPct > 0 && <DonutSegment pct={paidPct} offset={paidOffset} color="#4ade80" />}
-                  {pendingPct > 0 && <DonutSegment pct={pendingPct} offset={pendingOffset} color="#fbbf24" />}
-                  {cancelledPct > 0 && <DonutSegment pct={cancelledPct} offset={cancelledOffset} color="rgba(255,255,255,0.06)" />}
+                  {paidPct > 0 && <DonutSegment pct={paidPct} offset={paidOffset} color="var(--space-status-ok)" />}
+                  {pendingPct > 0 && <DonutSegment pct={pendingPct} offset={pendingOffset} color="var(--space-status-warn)" />}
                 </>
               )}
             </svg>
@@ -115,13 +113,13 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
               <div className="text-center px-1">
                 {pendingAmount > 0 ? (
                   <>
-                    <p className="text-[0.5rem] text-amber-400/70 font-semibold uppercase tracking-wider leading-none mb-0.5">due</p>
-                    <p className="text-[0.625rem] font-black text-amber-400 tabular-nums leading-none">
+                    <p className="text-[0.5rem] text-[var(--space-status-warn)] opacity-70 font-semibold uppercase tracking-wider leading-none mb-0.5">due</p>
+                    <p className="text-[0.625rem] font-black text-[var(--space-status-warn)] tabular-nums leading-none">
                       {fmtCompact(pendingAmount)}
                     </p>
                   </>
                 ) : hasOrders ? (
-                  <p className="text-base font-bold text-green-400 leading-none">✓</p>
+                  <p className="text-base font-bold text-[var(--space-status-ok)] leading-none">✓</p>
                 ) : (
                   <p className="text-[0.5625rem] text-[var(--space-text-muted)] leading-none">—</p>
                 )}
@@ -134,7 +132,7 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
             {pendingAmount > 0 ? (
               <>
                 <div>
-                  <p className="text-2xl sm:text-3xl font-black tabular-nums tracking-tight text-amber-400">
+                  <p className="text-2xl sm:text-3xl font-black tabular-nums tracking-tight text-[var(--space-status-warn)]">
                     {fmt(pendingAmount)}
                   </p>
                   <p className="text-xs text-[var(--space-text-secondary)] mt-0.5">
@@ -144,18 +142,18 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
                 <div className="flex items-center gap-3 flex-wrap">
                   {paidAmount > 0 && (
                     <span className="flex items-center gap-1 text-[0.625rem] text-[var(--space-text-secondary)]">
-                      <span className="size-1.5 rounded-full bg-green-400 shrink-0" />
+                      <span className="size-1.5 rounded-full bg-[var(--space-status-ok)] shrink-0" />
                       {fmt(paidAmount)} paid
                     </span>
                   )}
                   <span className="flex items-center gap-1 text-[0.625rem] text-[var(--space-text-secondary)]">
-                    <span className="size-1.5 rounded-full bg-amber-400 shrink-0" />
+                    <span className="size-1.5 rounded-full bg-[var(--space-status-warn)] shrink-0" />
                     {fmt(pendingAmount)} due
                   </span>
                 </div>
                 <button
                   onClick={() => setDialogOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-400/10 border border-amber-400/25 text-amber-400 hover:bg-amber-400/15 transition-all"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[var(--space-status-warn-soft)] border border-[var(--space-status-warn-line)] text-[var(--space-status-warn)] hover:border-[var(--space-status-warn)] transition-all"
                 >
                   View &amp; Pay Invoices
                   <ExternalLink className="size-3" />
@@ -164,7 +162,7 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
             ) : (
               <>
                 <div>
-                  <p className="text-2xl sm:text-3xl font-black text-green-400">
+                  <p className="text-2xl sm:text-3xl font-black text-[var(--space-status-ok)]">
                     {hasOrders ? 'All clear' : 'No invoices'}
                   </p>
                   <p className="text-xs text-[var(--space-text-secondary)] mt-0.5">
@@ -173,7 +171,7 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
                 </div>
                 {paidAmount > 0 && (
                   <span className="flex items-center gap-1 text-[0.625rem] text-[var(--space-text-secondary)]">
-                    <span className="size-1.5 rounded-full bg-green-400 shrink-0" />
+                    <span className="size-1.5 rounded-full bg-[var(--space-status-ok)] shrink-0" />
                     {fmt(paidAmount)} paid total
                   </span>
                 )}
@@ -194,7 +192,7 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
           </div>
           <div>
             <p className="text-[0.5625rem] text-[var(--space-text-muted)] uppercase tracking-wider font-semibold mb-1">Invoices</p>
-            <p className="text-2xl font-bold text-[var(--space-text-primary)] tabular-nums">{orders.length}</p>
+            <p className="text-2xl font-bold text-[var(--space-text-primary)] tabular-nums">{billedCount}</p>
             <p className="text-[0.625rem] text-[var(--space-text-muted)]">Total</p>
           </div>
           {mostRecentOrder && (
@@ -202,14 +200,14 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
               <p className="text-[0.5625rem] text-[var(--space-text-muted)] uppercase tracking-wider font-semibold mb-1">Latest</p>
               <span className={`inline-flex items-center gap-1 text-[0.625rem] font-semibold px-2 py-0.5 rounded-full border mt-1 ${
                 mostRecentOrder.status === 'paid'
-                  ? 'text-green-400 bg-green-400/10 border-green-400/20'
+                  ? 'text-[var(--space-status-ok)] bg-[var(--space-status-ok-soft)] border-[var(--space-status-ok-line)]'
                   : mostRecentOrder.status === 'pending'
-                    ? 'text-amber-400 bg-amber-400/10 border-amber-400/20'
-                    : 'text-red-400 bg-red-400/10 border-red-400/20'
+                    ? 'text-[var(--space-status-warn)] bg-[var(--space-status-warn-soft)] border-[var(--space-status-warn-line)]'
+                    : 'text-[var(--space-status-danger)] bg-[var(--space-status-danger-soft)] border-[var(--space-status-danger-line)]'
               }`}>
                 <span className={`size-1 rounded-full ${
-                  mostRecentOrder.status === 'paid' ? 'bg-green-400' :
-                  mostRecentOrder.status === 'pending' ? 'bg-amber-400' : 'bg-red-400'
+                  mostRecentOrder.status === 'paid' ? 'bg-[var(--space-status-ok)]' :
+                  mostRecentOrder.status === 'pending' ? 'bg-[var(--space-status-warn)]' : 'bg-[var(--space-status-danger)]'
                 }`} />
                 {mostRecentOrder.status === 'paid' ? 'Paid' : mostRecentOrder.status === 'pending' ? 'Pending' : 'Cancelled'}
               </span>
@@ -234,7 +232,8 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
               >
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[var(--space-text-primary)] truncate">
-                    {order.orderNumber ?? `INV-${order.id.slice(-6).toUpperCase()}`}
+                    {/* The number is the Stripe invoice number — never invent one. */}
+                    {order.orderNumber ?? 'Draft'}
                   </p>
                   <p className="text-[0.625rem] text-[var(--space-text-secondary)] mt-0.5">
                     {new Date(orderDate(order)).toLocaleDateString('en-US', {
@@ -245,7 +244,7 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
                   </p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
-                  <p className="text-sm font-bold text-amber-400 tabular-nums">
+                  <p className="text-sm font-bold text-[var(--space-status-warn)] tabular-nums">
                     {fmt(order.amount)}
                   </p>
                   {order.stripeInvoiceUrl ? (
@@ -253,7 +252,7 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
                       href={order.stripeInvoiceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-400/10 border border-amber-400/25 text-amber-400 hover:bg-amber-400/20 transition-all whitespace-nowrap"
+                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[var(--space-status-warn-soft)] border border-[var(--space-status-warn-line)] text-[var(--space-status-warn)] hover:border-[var(--space-status-warn)] transition-all whitespace-nowrap"
                     >
                       Pay <ExternalLink className="size-3" />
                     </a>
@@ -267,7 +266,7 @@ export function BalanceCard({ orders, activeProjectCount, mostRecentOrder }: Bal
           {pendingOrders.length > 1 && (
             <div className="pt-3 mt-2 border-t border-[var(--space-border-hard)] flex items-center justify-between">
               <p className="text-xs text-[var(--space-text-secondary)]">Total outstanding</p>
-              <p className="text-sm font-bold text-amber-400 tabular-nums">{fmt(pendingAmount)}</p>
+              <p className="text-sm font-bold text-[var(--space-status-warn)] tabular-nums">{fmt(pendingAmount)}</p>
             </div>
           )}
         </DialogContent>

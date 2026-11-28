@@ -82,9 +82,9 @@ function formatDisplayDate(isoDate: string): string {
 
 function statusStyle(status?: string) {
   switch (status) {
-    case 'accepted': return 'text-emerald-400 border-emerald-400/25 bg-emerald-400/10'
-    case 'sent':     return 'text-[var(--space-accent)] border-[rgba(139,156,182,0.18)] bg-[rgba(139,156,182,0.10)]'
-    default:         return 'text-[var(--space-text-muted)] border-[var(--space-border-hard)] bg-[rgba(255,255,255,0.02)]'
+    case 'accepted': return 'text-[var(--space-status-ok)] border-[var(--space-status-ok-line)] bg-[var(--space-status-ok-soft)]'
+    case 'sent':     return 'text-[var(--space-accent)] border-[var(--space-border-hard)] bg-[var(--space-accent-soft)]'
+    default:         return 'text-[var(--space-text-muted)] border-[var(--space-border-hard)] bg-[var(--space-bg-surface)]'
   }
 }
 
@@ -147,7 +147,7 @@ function PackageModal({
         style={{ background: 'var(--space-bg-card)' }}
       >
         {/* ── CYAN ACCENT LINE ── */}
-        <div className="shrink-0 h-px" style={{ background: 'linear-gradient(90deg,transparent,rgba(103,232,249,0.4),transparent)' }} />
+        <div className="shrink-0 h-px" style={{ background: 'linear-gradient(90deg,transparent,var(--space-accent),transparent)', opacity: 0.4 }} />
 
         {/* ── HEADER BAR ── */}
         <div
@@ -157,7 +157,7 @@ function PackageModal({
           <button
             onClick={onClose}
             className="flex items-center justify-center size-8 rounded-lg transition-all active:scale-90 shrink-0"
-            style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.09)' }}
+            style={{ background: 'var(--space-bg-card-hover)', border: '1px solid var(--space-border-hard)' }}
             aria-label="Close"
           >
             <ChevronLeft className="size-4 text-[var(--space-text-secondary)]" />
@@ -170,7 +170,7 @@ function PackageModal({
 
           {pkg.status === 'accepted' && (
             <span className="shrink-0 text-[0.5625rem] font-bold uppercase tracking-[0.15em] px-2.5 py-1 rounded-full"
-              style={{ color: '#4ade80', background: 'rgba(74,222,128,0.09)', border: '1px solid rgba(74,222,128,0.18)' }}
+              style={{ color: 'var(--space-status-ok)', background: 'var(--space-status-ok-soft)', border: '1px solid var(--space-status-ok-line)' }}
             >Accepted</span>
           )}
         </div>
@@ -186,7 +186,7 @@ function PackageModal({
               // mobile: compact horizontal strip; desktop: fixed-width sidebar
               'sm:w-[15rem] sm:overflow-y-auto',
             )}
-            style={{ background: 'rgba(103,232,249,0.015)' }}
+            style={{ background: 'var(--space-accent-soft)' }}
           >
             {/* Pricing hero */}
             {hasPricing && (
@@ -195,7 +195,7 @@ function PackageModal({
                   <div className="mb-3">
                     <p
                       className="font-bold leading-none tabular-nums"
-                      style={{ fontSize: 'clamp(28px, 5vw, 36px)', color: '#F5F5F5', letterSpacing: '-0.02em' }}
+                      style={{ fontSize: 'clamp(28px, 5vw, 36px)', color: 'var(--space-text-primary)', letterSpacing: '-0.02em' }}
                     >
                       {fmt(oneTime)}
                     </p>
@@ -205,7 +205,7 @@ function PackageModal({
                 {monthly > 0 && (
                   <div className="mb-3">
                     <div className="flex items-baseline gap-1">
-                      <p className="text-3xl font-bold tabular-nums leading-none" style={{ color: '#F5F5F5', letterSpacing: '-0.02em' }}>{fmt(monthly)}</p>
+                      <p className="text-3xl font-bold tabular-nums leading-none" style={{ color: 'var(--space-text-primary)', letterSpacing: '-0.02em' }}>{fmt(monthly)}</p>
                       <span className="text-sm text-[var(--space-text-muted)]">/mo</span>
                     </div>
                     <p className="text-[0.625rem] uppercase tracking-[0.22em] text-[var(--space-text-muted)] mt-1.5">monthly</p>
@@ -214,7 +214,7 @@ function PackageModal({
                 {annual > 0 && (
                   <div>
                     <div className="flex items-baseline gap-1">
-                      <p className="text-3xl font-bold tabular-nums leading-none" style={{ color: '#F5F5F5', letterSpacing: '-0.02em' }}>{fmt(annual)}</p>
+                      <p className="text-3xl font-bold tabular-nums leading-none" style={{ color: 'var(--space-text-primary)', letterSpacing: '-0.02em' }}>{fmt(annual)}</p>
                       <span className="text-sm text-[var(--space-text-muted)]">/yr</span>
                     </div>
                     <p className="text-[0.625rem] uppercase tracking-[0.22em] text-[var(--space-text-muted)] mt-1.5">annually</p>
@@ -230,7 +230,7 @@ function PackageModal({
 
             {/* Cover message */}
             {pkg.coverMessage && (
-              <div className="rounded-xl px-3.5 py-3" style={{ background: 'rgba(255,255,255,0.03)', borderLeft: '2px solid rgba(103,232,249,0.2)' }}>
+              <div className="rounded-xl px-3.5 py-3" style={{ background: 'var(--space-bg-surface)', borderLeft: '2px solid var(--space-accent)' }}>
                 <p className="text-[0.75rem] text-[var(--space-text-tertiary)] leading-relaxed whitespace-pre-wrap">{pkg.coverMessage}</p>
               </div>
             )}
@@ -245,7 +245,7 @@ function PackageModal({
               <div className="px-5 py-5 border-b border-[var(--space-border)]">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-[0.5625rem] font-bold tracking-[0.25em] uppercase text-[var(--space-text-muted)]">Included</span>
-                  <span className="text-[0.5625rem] font-semibold tabular-nums" style={{ color: 'rgba(103,232,249,0.6)' }}>
+                  <span className="text-[0.5625rem] font-semibold tabular-nums" style={{ color: 'var(--space-accent)' }}>
                     {lineItems.length} {lineItems.length === 1 ? 'item' : 'items'}
                   </span>
                 </div>
@@ -264,9 +264,9 @@ function PackageModal({
                       >
                         <div
                           className="mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0"
-                          style={{ background: 'rgba(103,232,249,0.07)', border: '1px solid rgba(103,232,249,0.15)' }}
+                          style={{ background: 'var(--space-accent-soft)', border: '1px solid var(--space-border-hard)' }}
                         >
-                          <Check className="size-3" style={{ color: '#67e8f9' }} />
+                          <Check className="size-3" style={{ color: 'var(--space-accent)' }} />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-[0.8125rem] font-medium text-[var(--space-text-primary)] leading-snug">{item.name}</p>
@@ -280,7 +280,7 @@ function PackageModal({
                           )}
                           <span
                             className="text-[0.8125rem] font-semibold tabular-nums"
-                            style={{ color: hasDiscount ? '#67e8f9' : 'rgba(255,255,255,0.7)' }}
+                            style={{ color: hasDiscount ? 'var(--space-accent)' : 'var(--space-text-primary)' }}
                           >
                             {fmt(adjustedTotal)}
                             {item.isRecurring && (
@@ -316,7 +316,7 @@ function PackageModal({
                       <div key={i} className={cn('flex items-start gap-3 py-3', !isLast && 'border-b border-[var(--space-border)]')}>
                         <div
                           className="mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 border border-dashed"
-                          style={{ borderColor: 'rgba(139,156,182,0.28)' }}
+                          style={{ borderColor: 'var(--space-border-hard)' }}
                         >
                           <Plus className="size-3 text-[var(--space-text-muted)]" />
                         </div>
@@ -357,12 +357,12 @@ function PackageModal({
                         key={entry.id ?? i}
                         className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl"
                         style={{
-                          background: isInvoiced ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.04)',
-                          border: `1px solid ${isInvoiced ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.07)'}`,
+                          background: isInvoiced ? 'var(--space-bg-surface)' : 'var(--space-bg-card-hover)',
+                          border: `1px solid ${isInvoiced ? 'var(--space-divider)' : 'var(--space-border-hard)'}`,
                         }}
                       >
                         <div className="size-1.5 rounded-full shrink-0"
-                          style={{ background: isInvoiced ? '#4ade80' : 'rgba(103,232,249,0.55)' }}
+                          style={{ background: isInvoiced ? 'var(--space-status-ok)' : 'var(--space-accent)' }}
                         />
                         <div className="flex-1 min-w-0">
                           <p className={cn('text-[0.8125rem] font-medium leading-snug', isInvoiced ? 'text-[var(--space-text-muted)]' : 'text-[var(--space-text-secondary)]')}>
@@ -375,11 +375,11 @@ function PackageModal({
                         <div className="flex items-center gap-2 shrink-0">
                           {isInvoiced && (
                             <span className="text-[0.5625rem] font-bold uppercase tracking-[0.1em] px-1.5 py-0.5 rounded"
-                              style={{ color: '#4ade80', background: 'rgba(74,222,128,0.08)', border: '1px solid rgba(74,222,128,0.15)' }}
+                              style={{ color: 'var(--space-status-ok)', background: 'var(--space-status-ok-soft)', border: '1px solid var(--space-status-ok-line)' }}
                             >Invoiced</span>
                           )}
                           <span className="text-[0.8125rem] font-semibold tabular-nums"
-                            style={{ color: isInvoiced ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.75)' }}
+                            style={{ color: isInvoiced ? 'var(--space-text-muted)' : 'var(--space-text-primary)' }}
                           >{fmt(entry.amount)}</span>
                         </div>
                       </div>
@@ -391,7 +391,7 @@ function PackageModal({
                 {scheduleTotal > 0 && (
                   <div className="flex items-center justify-between mt-3 pt-3 border-t border-[var(--space-border)]">
                     <span className="text-[0.625rem] font-semibold uppercase tracking-[0.2em] text-[var(--space-text-muted)]">Total</span>
-                    <span className="text-[0.9375rem] font-bold tabular-nums" style={{ color: 'rgba(255,255,255,0.8)' }}>{fmt(scheduleTotal)}</span>
+                    <span className="text-[0.9375rem] font-bold tabular-nums" style={{ color: 'var(--space-text-primary)' }}>{fmt(scheduleTotal)}</span>
                   </div>
                 )}
               </div>
@@ -410,7 +410,7 @@ function PackageModal({
         <div
           className="shrink-0 flex items-center gap-2.5 px-4 border-t border-[var(--space-border)]"
           style={{
-            background: 'rgba(17,17,17,0.98)',
+            background: 'var(--space-bg-card)',
             paddingTop: '0.75rem',
             paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
           }}
@@ -418,7 +418,7 @@ function PackageModal({
           <button
             onClick={onClose}
             className="px-4 py-2.5 rounded-xl text-[0.8125rem] font-medium transition-all active:scale-95"
-            style={{ color: 'rgba(255,255,255,0.4)', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.07)' }}
+            style={{ color: 'var(--space-text-secondary)', background: 'var(--space-bg-card-hover)', border: '1px solid var(--space-border-hard)' }}
           >
             Close
           </button>
@@ -456,7 +456,7 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
       <div className="flex items-center justify-center min-h-[60vh] px-6">
         <div className="text-center max-w-xs">
           <div className="inline-flex p-5 rounded-2xl bg-[var(--space-bg-card-hover)] border border-[var(--space-border-hard)] mb-6 relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-br from-[rgba(255,255,255,0.03)] to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-br from-[var(--space-bg-surface)] to-transparent" />
             <Sparkles className="size-8 text-[var(--space-text-muted)] relative z-10" />
           </div>
           <h3 className="text-lg font-semibold text-[var(--space-text-primary)] mb-2">Your packages are on the way</h3>
@@ -508,7 +508,7 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
                   <div
                     className={cn(
                       'relative rounded-2xl border overflow-hidden transition-all duration-500',
-                      isActive ? 'border-[rgba(139,156,182,0.12)]' : 'border-[var(--space-border-hard)]',
+                      isActive ? 'border-[var(--space-accent-glow)]' : 'border-[var(--space-border-hard)]',
                     )}
                     style={{ background: 'var(--space-bg-card)' }}
                   >
@@ -517,7 +517,7 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
                       'h-px transition-all duration-700',
                       isActive
                         ? 'bg-gradient-to-r from-transparent via-[var(--space-accent)]/30 to-transparent'
-                        : 'bg-gradient-to-r from-transparent via-[#333333] to-transparent',
+                        : 'bg-gradient-to-r from-transparent via-[var(--space-divider)] to-transparent',
                     )} />
 
                     <div className="p-5 sm:p-8 lg:p-10">
@@ -584,8 +584,8 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
                             {Array.from({ length: Math.min(6, lineItems.length) }).map((_, j) => (
                               <div
                                 key={j}
-                                className="size-6 rounded-full bg-[rgba(139,156,182,0.06)] border-2 flex items-center justify-center"
-                                style={{ borderColor: '#404040' }}
+                                className="size-6 rounded-full bg-[var(--space-accent-soft)] border-2 flex items-center justify-center"
+                                style={{ borderColor: 'var(--space-border-hard)' }}
                               >
                                 <Check className="size-3" style={{ color: 'var(--space-accent)' }} />
                               </div>
@@ -593,7 +593,7 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
                             {lineItems.length > 6 && (
                               <div
                                 className="size-6 rounded-full bg-[var(--space-bg-card-hover)] border-2 flex items-center justify-center"
-                                style={{ borderColor: '#404040' }}
+                                style={{ borderColor: 'var(--space-border-hard)' }}
                               >
                                 <span className="text-[0.5625rem] text-[var(--space-text-secondary)] font-bold">+{lineItems.length - 6}</span>
                               </div>
@@ -635,7 +635,7 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
                   'size-9 rounded-xl border flex items-center justify-center transition-all duration-200',
                   activeIdx === 0
                     ? 'border-[var(--space-border-hard)] text-[var(--space-text-muted)] cursor-not-allowed'
-                    : 'border-[var(--space-border-hard)] text-[var(--space-text-secondary)] hover:border-[rgba(139,156,182,0.18)] hover:bg-[rgba(139,156,182,0.04)]',
+                    : 'border-[var(--space-border-hard)] text-[var(--space-text-secondary)] hover:border-[var(--space-accent-glow)] hover:bg-[var(--space-accent-soft)]',
                 )}
                 style={activeIdx !== 0 ? { } : {}}
               >
@@ -648,7 +648,7 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
                   'size-9 rounded-xl border flex items-center justify-center transition-all duration-200',
                   activeIdx === total - 1
                     ? 'border-[var(--space-border-hard)] text-[var(--space-text-muted)] cursor-not-allowed'
-                    : 'border-[var(--space-border-hard)] text-[var(--space-text-secondary)] hover:border-[rgba(139,156,182,0.18)] hover:bg-[rgba(139,156,182,0.04)]',
+                    : 'border-[var(--space-border-hard)] text-[var(--space-text-secondary)] hover:border-[var(--space-accent-glow)] hover:bg-[var(--space-accent-soft)]',
                 )}
               >
                 <ChevronRight className="size-4" />
@@ -665,7 +665,7 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
                     'rounded-full transition-all duration-300',
                     i === activeIdx
                       ? 'w-5 h-1.5'
-                      : 'w-1.5 h-1.5 bg-[var(--space-divider)] hover:bg-[#555555]',
+                      : 'w-1.5 h-1.5 bg-[var(--space-divider)] hover:bg-[var(--space-text-muted)]',
                   )}
                   style={i === activeIdx ? { background: 'var(--space-accent)', width: '1.25rem', height: '0.375rem' } : {}}
                 />
@@ -694,7 +694,7 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
                     className={cn(
                       'shrink-0 flex flex-col gap-1.5 p-3.5 rounded-xl border text-left transition-all duration-200',
                       isActive
-                        ? 'border-[rgba(139,156,182,0.18)] bg-[rgba(139,156,182,0.06)]'
+                        ? 'border-[var(--space-accent-glow)] bg-[var(--space-accent-soft)]'
                         : 'border-[var(--space-border-hard)] bg-[var(--space-bg-card)] hover:border-[var(--space-border-hard)] hover:bg-[var(--space-bg-card-hover)]',
                     )}
                     style={{ minWidth: 150, maxWidth: 200 }}
@@ -708,7 +708,7 @@ export function PackagesClientView({ clientPackages, username }: PackagesClientV
                       {pkg.name}
                     </p>
                     {(oneTime > 0 || monthly > 0) && (
-                      <p className={cn('text-xs font-mono tabular-nums')} style={isActive ? { color: 'var(--space-accent)' } : { color: '#4A4A4A' }}>
+                      <p className={cn('text-xs font-mono tabular-nums')} style={isActive ? { color: 'var(--space-accent)' } : { color: 'var(--space-text-muted)' }}>
                         {oneTime > 0 ? fmt(oneTime) : `${fmt(monthly)}/mo`}
                       </p>
                     )}
