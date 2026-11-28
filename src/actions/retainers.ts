@@ -595,7 +595,8 @@ export async function getRetainerSummary(clientAccountId: string, refDate?: stri
         },
         select: { hours: true } as any,
         depth: 0,
-        limit: 2000,
+        limit: 0,
+        pagination: false,
       })
       const firstCycleStart = cycleFor(era.anchor, era.anchor).start
       const lastCycleStart = cycleFor(era.anchor, era.since).start
@@ -626,7 +627,8 @@ export async function getRetainerSummary(clientAccountId: string, refDate?: stri
           where: historyWhere(retainer, histCycle, era.since) as any,
           sort: '-date',
           depth: 0,
-          limit: 500,
+          limit: 0,
+          pagination: false,
         }),
         payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
         payload.find({
@@ -692,7 +694,8 @@ export async function getRetainerSummary(clientAccountId: string, refDate?: stri
           where: pitchWhere(retainer) as any,
           sort: '-date',
           depth: 0,
-          limit: 500,
+          limit: 0,
+          pagination: false,
         }),
         payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
       ])
@@ -740,7 +743,8 @@ export async function getRetainerSummary(clientAccountId: string, refDate?: stri
         },
         sort: '-date',
         depth: 0,
-        limit: 500,
+        limit: 0,
+        pagination: false,
       }),
       payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
       // The orders billed for this cycle AND the next one, in one query.
@@ -879,7 +883,8 @@ export async function getRetainerPortfolio() {
     const { docs } = await payload.find({
       collection: 'retainers',
       where: { status: { in: ['active', 'scoping'] } },
-      limit: 200,
+      limit: 0,
+      pagination: false,
       depth: 0,
     })
 
@@ -916,7 +921,8 @@ export async function getRetainerPortfolio() {
             collection: 'retainer-time-entries',
             where: pitchWhere(r) as any,
             depth: 0,
-            limit: 500,
+            limit: 0,
+            pagination: false,
           })
           const all = scopeEntries as TimeEntryDoc[]
           const pitch = computePitch(
@@ -958,7 +964,8 @@ export async function getRetainerPortfolio() {
             ],
           },
           depth: 0,
-          limit: 500,
+          limit: 0,
+          pagination: false,
         })
         const logged = (entries as TimeEntryDoc[]).filter((e) => e.status !== 'draft')
         const totals = computeTotals(logged, terms.hoursPerMonth, terms.overageRate)
@@ -1321,7 +1328,8 @@ export async function activateRetainerPlan(input: {
       collection: 'retainer-time-entries',
       where: pitchWhere(existing) as any,
       depth: 0,
-      limit: 500,
+      limit: 0,
+      pagination: false,
     })
 
     let carried = 0
@@ -1457,7 +1465,8 @@ export async function getRetainerProposalModel(retainerId: string) {
       where: pitchWhere(retainer) as any,
       sort: 'date',
       depth: 0,
-      limit: 500,
+      limit: 0,
+      pagination: false,
     }),
     payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
   ])
@@ -1682,7 +1691,8 @@ export async function getScopeRecapModel(retainerId: string) {
         where: pitchWhere(retainer) as any,
         sort: 'date',
         depth: 0,
-        limit: 500,
+        limit: 0,
+        pagination: false,
       }),
       payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
     ])

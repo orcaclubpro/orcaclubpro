@@ -627,7 +627,8 @@ export async function getClientAccountsList() {
       ...(scope ? { where: scope as any } : {}),
       depth: 0,
       sort: 'name',
-      limit: 200,
+      limit: 0,
+      pagination: false,
       select: { name: true, company: true },
     })
 
