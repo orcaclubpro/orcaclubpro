@@ -371,8 +371,9 @@ export function registerOrcaclubTools(server: McpServer): void {
       description:
         'Record work already done. Logged hours count against the monthly cap. Write the description the way ' +
         'the client should read it — every recap seeds its bucket notes from these strings, so a terse entry ' +
-        'costs you twice. The date must fall in the current billing cycle, and is refused once next month\'s ' +
-        "invoice (which bills this cycle's overage) has been sent.",
+        'costs you twice. The date must fall in the current billing cycle, and is refused once the invoice that ' +
+        "bills this cycle (next month's, carrying this cycle's overage) is paid. While that invoice is sent but " +
+        'unpaid the hours are saved with a `warning`: they are not on it and need to be billed separately.',
       inputSchema: writeSchema({
         retainerId: z.string(),
         clientAccountId: z.string(),
@@ -415,8 +416,9 @@ export function registerOrcaclubTools(server: McpServer): void {
       description:
         'Amend an existing entry — most usefully, rewrite a terse description into something client-readable, ' +
         'which improves this recap and every future one. Entries on a closed retainer are billed history and ' +
-        'are rejected. Changing the hours or date of a logged entry is only allowed inside the current, not yet ' +
-        'invoiced cycle (old and new date); wording edits work on any cycle.',
+        'are rejected. Changing the hours or date of a logged entry is only allowed inside the current cycle (old ' +
+        "and new date) until the invoice that bills it is paid (a sent, unpaid invoice gives a `warning`); wording " +
+        'edits work on any cycle.',
       inputSchema: writeSchema({
         id: z.string(),
         date: z.string().optional(),
