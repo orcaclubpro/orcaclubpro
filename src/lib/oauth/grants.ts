@@ -162,12 +162,27 @@ export async function refreshTokens(
     { ...live, refreshTokenHash: hash },
     { $set: { ...set, previousRefreshTokenHash: hash, rotatedAt: new Date(now) } },
   )
-  // Retry of a rotation whose response was lost: the previous token, within the grace window.
+  // Retry of a rotation whose response was lost: the previous token, within the grace
+  // window, ONCE. Clearing rotatedAt consumes the grace (the same token can't be used for
+  // it again) while keeping its hash, so any later use of it is caught as a replay below.
   if (!rotated) {
     rotated = await model(payload).findOneAndUpdate(
       { ...live, previousRefreshTokenHash: hash, rotatedAt: { $gt: new Date(now - REFRESH_GRACE_MS) } },
-      { $set: set },
+      { $set: { ...set, rotatedAt: null } },
     )
+  }
+  // A rotated-away token presented again outside its grace (or after its one grace use)
+  // means two parties hold the refresh chain: revoke the whole grant (OAuth 2.1 §4.3.1,
+  // refresh token reuse detection). Atomic, like the rotations above.
+  if (!rotated) {
+    const replayed = await model(payload).findOneAndUpdate(
+      { revokedAt: null, previousRefreshTokenHash: hash },
+      { $set: { revokedAt: new Date(now), updatedAt: new Date(now) } },
+    )
+    if (replayed) {
+      console.warn('[oauth] refresh token reuse detected; grant revoked', String(replayed._id ?? ''))
+      throw new OAuthError('invalid_grant', 'refresh token was already used; the grant has been revoked')
+    }
   }
   if (!rotated) throw new OAuthError('invalid_grant', 'refresh token is invalid, expired, or revoked')
   return response
