@@ -331,18 +331,6 @@ export function CommandConsole({ username }: CommandConsoleProps) {
 
   // ── Event listeners ─────────────────────────────────────────────────────────────
 
-  // External triggers: mobile nav "Search" button, and any future "open builder".
-  useEffect(() => {
-    const onSearch = () => (isOpenRef.current ? goStation('search') : openConsole('search'))
-    const onBuilder = () => openConsole('builder')
-    document.addEventListener('orcaclub:open-search', onSearch)
-    document.addEventListener('orcaclub:open-builder', onBuilder)
-    return () => {
-      document.removeEventListener('orcaclub:open-search', onSearch)
-      document.removeEventListener('orcaclub:open-builder', onBuilder)
-    }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
   // Deep link into the Milestones station. Two callers: a scheduled-payment row,
   // which names an entry and lands on the recap/Documents stage; and a freshly built
   // proposal handed over from Build, which has no schedule yet and just opens the
