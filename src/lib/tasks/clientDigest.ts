@@ -222,12 +222,41 @@ export function nextMilestoneOf(milestones: RawProject['milestones']): DigestPro
   return first ? { id: first.id ?? null, title: first.title ?? '(untitled)', date: first.date ?? null } : null
 }
 
+/** The business's calendar (ORCACLUB works in Pacific time). */
+export const BUSINESS_TZ = 'America/Los_Angeles'
+
+const dayIn = (ms: number, timeZone: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms)
+
+/**
+ * The calendar day a stored `dueDate` means (#12). Task due dates are days, stored
+ * two ways: a date-only input ("2026-11-30" from MCP or the dashboard) lands at UTC
+ * midnight, and Payload's admin day picker stores 12:00 UTC-ish of the picked day. UTC
+ * midnight is read as that UTC date (in Pacific time it would be the day before);
+ * any other instant is read as its Pacific calendar day. YYYY-MM-DD, or null.
+ */
+export function dueDay(dueDate: string | null | undefined): string | null {
+  if (!dueDate) return null
+  const ms = Date.parse(dueDate)
+  if (!Number.isFinite(ms)) return null
+  const d = new Date(ms)
+  const utcMidnight = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0
+  return utcMidnight ? d.toISOString().slice(0, 10) : dayIn(ms, BUSINESS_TZ)
+}
+
+/** Overdue = the due day has fully passed on the Pacific calendar (due today is not overdue). */
+export function isOverdue(dueDate: string | null | undefined, now: string): boolean {
+  const due = dueDay(dueDate)
+  const nowMs = Date.parse(now)
+  if (!due || !Number.isFinite(nowMs)) return false
+  return due < dayIn(nowMs, BUSINESS_TZ)
+}
+
 export function buildClientDigest(input: DigestInput): {
   clients: ClientDigest[]
   totals: DigestCounts & { clients: number }
   omittedEmptyClients: number
 } {
-  const nowMs = Date.parse(input.now)
   const limit = Math.max(1, input.taskLimit ?? 50)
   const projectById = new Map(input.projects.map((p) => [p.id, p]))
 
@@ -273,7 +302,7 @@ export function buildClientDigest(input: DigestInput): {
     const counts = emptyCounts()
     const rows: DigestTask[] = b.tasks.sort(byCreatedAsc).map((t) => {
       const status = t.status ?? 'pending'
-      const overdue = Boolean(t.dueDate) && Number.isFinite(nowMs) && Date.parse(t.dueDate as string) < nowMs
+      const overdue = isOverdue(t.dueDate, input.now)
       const waitingReason = waitingReasonOf(t)
       counts.open++
       // A QA-pass row is counted as waiting, not as its raw status, so the buckets still sum to `open`.
