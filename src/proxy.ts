@@ -52,8 +52,6 @@ const RATE_LIMIT_RULES: Record<string, [number, number]> = {
   '/api/auth/request-unlock':      [5,  15 * 60 * 1000],
   '/api/auth/unlock-account':      [10, 15 * 60 * 1000],
   '/api/auth/complete-setup':      [10, 15 * 60 * 1000],
-  '/api/verify-2fa':               [10, 15 * 60 * 1000],
-  '/api/resend-2fa':               [5,  15 * 60 * 1000],
   // Payload's built-in equivalents (same tokens, different door).
   '/api/users/reset-password':     [10, 15 * 60 * 1000],
   '/api/users/unlock':             [5,  15 * 60 * 1000],
