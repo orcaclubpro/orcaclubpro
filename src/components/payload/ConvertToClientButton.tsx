@@ -72,7 +72,7 @@ export default function ConvertToClientButton() {
         Convert to Client Account
       </h3>
       <p style={{ marginBottom: '12px', fontSize: '14px', color: '#6b7280' }}>
-        Create a client account from this lead. This will automatically create a Shopify customer.
+        Create a client account from this lead.
       </p>
 
       <button

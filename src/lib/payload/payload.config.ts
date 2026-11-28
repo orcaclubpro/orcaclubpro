@@ -269,13 +269,13 @@ const Leads: CollectionConfig = {
     {
       name: 'shopifyCustomerId',
       type: 'text',
-      // SECURITY: auto-populated by hook — not writable by anyone via API
+      // LEGACY: Shopify integration removed (Nov 2026); nothing writes this anymore.
       access: {
         create: () => false,
         update: () => false,
       },
       admin: {
-        description: 'Shopify customer ID (auto-populated)',
+        description: 'Legacy Shopify customer ID. The Shopify integration was removed; no longer written.',
         position: 'sidebar',
         readOnly: true,
       },
@@ -284,13 +284,13 @@ const Leads: CollectionConfig = {
       name: 'shopifyPasswordGenerated',
       type: 'checkbox',
       defaultValue: false,
-      // SECURITY: auto-populated by hook — not writable by anyone via API
+      // LEGACY: Shopify integration removed (Nov 2026); nothing writes this anymore.
       access: {
         create: () => false,
         update: () => false,
       },
       admin: {
-        description: 'Whether a Shopify password was generated',
+        description: 'Legacy flag from the removed Shopify integration. No longer written.',
         position: 'sidebar',
         readOnly: true,
       },

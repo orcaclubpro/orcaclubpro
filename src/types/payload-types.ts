@@ -316,11 +316,11 @@ export interface Lead {
    */
   notes?: string | null;
   /**
-   * Shopify customer ID (auto-populated)
+   * Legacy Shopify customer ID. The Shopify integration was removed; no longer written.
    */
   shopifyCustomerId?: string | null;
   /**
-   * Whether a Shopify password was generated
+   * Legacy flag from the removed Shopify integration. No longer written.
    */
   shopifyPasswordGenerated?: boolean | null;
   updatedAt: string;
@@ -611,7 +611,7 @@ export interface ClientAccount {
     country?: string | null;
   };
   /**
-   * Shopify customer GID (e.g., gid://shopify/Customer/123)
+   * Legacy Shopify customer GID. The Shopify integration was removed; no longer written.
    */
   shopifyCustomerId?: string | null;
   /**

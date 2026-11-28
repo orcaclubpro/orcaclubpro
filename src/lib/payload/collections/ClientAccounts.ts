@@ -8,7 +8,7 @@ const ClientAccounts: CollectionConfig = {
   slug: 'client-accounts',
   admin: {
     useAsTitle: 'name',
-    defaultColumns: ['name', 'email', 'shopifyCustomerId', 'stripeCustomerId', 'accountBalance', 'totalOrders', 'createdAt'],
+    defaultColumns: ['name', 'email', 'stripeCustomerId', 'accountBalance', 'totalOrders', 'createdAt'],
     group: 'Clients',
   },
   hooks: {
@@ -145,15 +145,17 @@ const ClientAccounts: CollectionConfig = {
               ],
             },
 
-            // SHOPIFY INTEGRATION
+            // LEGACY: Shopify integration removed (Nov 2026). Field kept so existing
+            // values and the unique index stay as they are; nothing writes it anymore.
             {
               name: 'shopifyCustomerId',
               type: 'text',
               unique: true,
               index: true,
               admin: {
-                description: 'Shopify customer GID (e.g., gid://shopify/Customer/123)',
+                description: 'Legacy Shopify customer GID. The Shopify integration was removed; no longer written.',
                 position: 'sidebar',
+                readOnly: true,
               },
             },
 
