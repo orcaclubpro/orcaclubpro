@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { anyone, adminOrUser, adminOnly } from '@/lib/payload/access'
+import { adminOrUser, adminOnly } from '@/lib/payload/access'
 
 const formatSlug = (val: string): string =>
   val
@@ -30,7 +30,7 @@ export const Timelines: CollectionConfig = {
     },
   },
   access: {
-    read: anyone,
+    read: adminOrUser, // public viewing goes through /c/[slug] (resolveTimelineForViewer), not REST/GraphQL
     create: adminOrUser,
     update: adminOrUser,
     delete: adminOnly,
@@ -98,7 +98,7 @@ export const Timelines: CollectionConfig = {
       name: 'accessCode',
       type: 'text',
       admin: {
-        description: 'Optional. If set, visitors must enter this code to view the timeline at /orcaclub/projects/[slug].',
+        description: 'Optional. If set, visitors must enter this code to view the timeline at /c/[slug] (and to download its PDF). Staff can always open it.',
         position: 'sidebar',
         placeholder: 'e.g. ORCA-2026',
       },

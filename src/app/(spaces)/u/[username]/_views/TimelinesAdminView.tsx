@@ -294,7 +294,7 @@ function TimelineRow({
           </a>
 
           <a
-            href={`/timelines/${timeline.slug}`}
+            href={`/c/${timeline.slug}`}
             target="_blank"
             rel="noopener noreferrer"
             title="Preview"
@@ -640,7 +640,7 @@ function CreateModal({
               className="w-full px-3 py-2 text-sm font-mono bg-[var(--space-bg-base)] border border-[var(--space-border-hard)] rounded-xl text-[var(--space-text-secondary)] placeholder:text-[var(--space-text-tertiary)] focus:outline-none focus:border-[rgba(139,156,182,0.25)] transition-all"
             />
             {form.slug && (
-              <p className="mt-1 text-[0.5625rem] text-[var(--space-text-tertiary)] font-mono pl-0.5">/timelines/{form.slug}</p>
+              <p className="mt-1 text-[0.5625rem] text-[var(--space-text-tertiary)] font-mono pl-0.5">/c/{form.slug}</p>
             )}
           </div>
 

@@ -35,7 +35,7 @@ export default function TimelinePreviewTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
-  const previewUrl = timeline?.slug ? `/timelines/${timeline.slug}` : null
+  const previewUrl = timeline?.slug ? `/c/${timeline.slug}` : null
 
   // No id yet — unsaved document
   if (!id) {

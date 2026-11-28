@@ -2170,7 +2170,7 @@ export interface Timeline {
    */
   style?: ('cinematic' | 'vertical-clean' | 'blueprint' | 'editorial' | 'terminal') | null;
   /**
-   * Optional. If set, visitors must enter this code to view the timeline at /orcaclub/projects/[slug].
+   * Optional. If set, visitors must enter this code to view the timeline at /c/[slug] (and to download its PDF). Staff can always open it.
    */
   accessCode?: string | null;
   /**
