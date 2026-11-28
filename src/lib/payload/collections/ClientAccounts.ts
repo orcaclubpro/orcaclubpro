@@ -217,9 +217,14 @@ const ClientAccounts: CollectionConfig = {
               },
               hooks: {
                 beforeValidate: [
-                  async ({ value, req }) => {
-                    // If no value provided, find chance@orcaclub.pro
+                  async ({ value, req, operation }) => {
                     if (!value || (Array.isArray(value) && value.length === 0)) {
+                      // A `user`-role staff member creating a client is assigned to it,
+                      // so staff scoping doesn't hide their own new client from them.
+                      if (operation === 'create' && req.user?.role === 'user' && req.user.id) {
+                        return [req.user.id]
+                      }
+                      // Otherwise (admins, system creates) default to chance@orcaclub.pro
                       const defaultUser = await req.payload.find({
                         collection: 'users',
                         where: { email: { equals: 'chance@orcaclub.pro' } },
