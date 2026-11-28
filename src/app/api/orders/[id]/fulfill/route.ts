@@ -11,6 +11,7 @@ import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { fulfillOrderPaidOutOfBand } from '@/lib/stripe/invoices'
 import { headers } from 'next/headers'
+import { assertOrderAccess, StaffScopeError } from '@/lib/auth/staffScope'
 
 export async function POST(
   request: NextRequest,
@@ -38,14 +39,15 @@ export async function POST(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    // Fetch the order
-    const order = await payload.findByID({
-      collection: 'orders',
-      id,
-    })
-
-    if (!order) {
-      return NextResponse.json({ error: 'Order not found' }, { status: 404 })
+    // Fetch the order — admin any; `user` only on assigned client accounts.
+    let order: any
+    try {
+      order = await assertOrderAccess(payload, user, id)
+    } catch (err) {
+      if (err instanceof StaffScopeError) {
+        return NextResponse.json({ error: err.message }, { status: err.status })
+      }
+      throw err
     }
 
     if (order.status === 'paid') {

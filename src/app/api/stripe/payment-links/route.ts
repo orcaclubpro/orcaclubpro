@@ -7,6 +7,7 @@ import { prepareInvoicePaymentConfig } from '@/lib/stripe/paymentConfigs'
 import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { headers } from 'next/headers'
+import { assertAccountAccess, StaffScopeError } from '@/lib/auth/staffScope'
 
 /**
  * POST /api/stripe/payment-links
@@ -117,6 +118,18 @@ export async function POST(request: NextRequest) {
     let clientAccountId = clientAccount.docs[0]?.id
     let stripeCustomerId: string
 
+    // An existing account: a `user` must be assigned to it (admin / MCP exempt).
+    if (clientAccountId) {
+      try {
+        await assertAccountAccess(payload, user, String(clientAccountId))
+      } catch (err) {
+        if (err instanceof StaffScopeError) {
+          return NextResponse.json({ success: false, error: err.message }, { status: err.status })
+        }
+        throw err
+      }
+    }
+
     // If no client account exists, create one (hook will create Stripe customer)
     if (!clientAccountId) {
       console.log('[Stripe Invoice] Creating new client account for:', customerEmail)
@@ -134,6 +147,9 @@ export async function POST(request: NextRequest) {
           firstName,
           lastName,
           email: customerEmail,
+          // A `user` who creates the account is assigned to it, so they can
+          // still act on it under staff scoping.
+          ...(user.role === 'user' ? { assignedTo: [user.id] } : {}),
         },
       })
 
