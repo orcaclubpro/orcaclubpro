@@ -1,26 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getPayload } from 'payload'
-import config from '@payload-config'
 import type { Timeline } from '@/types/payload-types'
 import { generateTimelinePDF } from '@/lib/generate-timeline-pdf'
+import { resolveTimelineForViewer } from '@/lib/timeline-access'
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params
 
-  const payload = await getPayload({ config })
-  const { docs } = await payload.find({
-    collection: 'timelines',
-    where: { slug: { equals: slug } },
-    limit: 1,
-  })
+  // Same gate as /c/[slug]: no code, a valid code cookie, or a staff session.
+  const result = await resolveTimelineForViewer(slug, { cookies: req.cookies, headers: req.headers })
 
-  const timeline = docs[0] as Timeline | undefined
-  if (!timeline) {
+  if (result.status === 'not-found') {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
+  if (result.status === 'locked') {
+    return NextResponse.json({ error: 'Access code required' }, { status: 403 })
+  }
+
+  const timeline = result.timeline as Timeline
 
   try {
     const pdf = await generateTimelinePDF(timeline)
@@ -32,6 +31,7 @@ export async function GET(
         'Content-Type': 'application/pdf',
         'Content-Disposition': `attachment; filename="${filename}"`,
         'Content-Length': String(pdf.length),
+        'Cache-Control': 'private, no-store',
       },
     })
   } catch (err) {

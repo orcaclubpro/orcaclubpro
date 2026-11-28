@@ -316,7 +316,7 @@ function TimelineCard({ timeline }: { timeline: Timeline }) {
             letterSpacing: '0.02em',
           }}
         >
-          /timelines/{timeline.slug}
+          /c/{timeline.slug}
         </div>
       </div>
 
@@ -418,7 +418,7 @@ function TimelineCard({ timeline }: { timeline: Timeline }) {
         </Link>
 
         <Link
-          href={`/timelines/${timeline.slug}`}
+          href={`/c/${timeline.slug}`}
           target="_blank"
           rel="noopener noreferrer"
           style={{

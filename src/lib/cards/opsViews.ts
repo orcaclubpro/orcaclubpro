@@ -35,9 +35,13 @@ export function publisherSecretOk(given: string | null | undefined, configured: 
   return timingSafeEqual(a, b)
 }
 
-/** The distinct views one publish carries: the stale-row sweep is scoped to these. */
-export function publishedViews(snaps: Array<{ view: string }>): string[] {
-  return [...new Set(snaps.map((s) => s.view))].sort()
+/**
+ * The views one publish is authoritative for: the ones it carries rows for, plus any it declares in `views`.
+ * The stale-row sweep is scoped to these. Declaring a view with no rows is how Fedora says "this view is now
+ * empty" (the last card closed, a bot's queue drained): its old rows are swept instead of served forever.
+ */
+export function publishedViews(snaps: Array<{ view: string }>, declared: readonly string[] = []): string[] {
+  return [...new Set([...snaps.map((s) => s.view), ...declared])].sort()
 }
 
 export const MAX_SNAPSHOTS = 2000
@@ -64,17 +68,40 @@ const KEY_RE: Record<ViewName, RegExp> = {
   machine_busy: /^$/,
 }
 
-export type CheckResult = { ok: true; snapshots: Snapshot[] } | { ok: false; error: string }
+export type CheckResult =
+  | { ok: true; snapshots: Snapshot[]; views: ViewName[] }
+  | { ok: false; error: string }
 
-/** Validates a publish body. Pure (unit-tested): shape, view names, keys, size, and sha256 of every text. */
+/**
+ * Validates a publish body. Pure (unit-tested): shape, view names, keys, size, and sha256 of every text.
+ *
+ * Optional `views`: the full list of views this publish is authoritative for (R4). Every view listed is swept
+ * of rows the publish doesn't carry, so a view that went empty (no open cards → no card_get rows) stops serving
+ * stale snapshots. A snapshot for a view missing from a declared list is refused (inconsistent body). With
+ * `views` declared, `snapshots` may be empty. Without it, only the views the snapshots carry are swept (the
+ * pre-R4 contract, still accepted).
+ */
 export function checkPublish(body: unknown): CheckResult {
   if (!body || typeof body !== 'object') return { ok: false, error: 'body must be a JSON object' }
-  const { actor, snapshots } = body as { actor?: unknown; snapshots?: unknown }
+  const { actor, snapshots, views } = body as { actor?: unknown; snapshots?: unknown; views?: unknown }
   if (typeof actor !== 'string' || !(PUBLISH_ACTORS as readonly string[]).includes(actor.trim().toLowerCase())) {
     return { ok: false, error: `actor must be one of ${PUBLISH_ACTORS.join('|')}` }
   }
-  if (!Array.isArray(snapshots) || snapshots.length === 0 || snapshots.length > MAX_SNAPSHOTS) {
-    return { ok: false, error: `snapshots must be 1-${MAX_SNAPSHOTS} items` }
+  let declared: ViewName[] = []
+  if (views !== undefined) {
+    if (
+      !Array.isArray(views) ||
+      views.length === 0 ||
+      views.some((v) => typeof v !== 'string' || !(VIEW_NAMES as readonly string[]).includes(v)) ||
+      new Set(views).size !== views.length
+    ) {
+      return { ok: false, error: `views must be a non-empty list of distinct view names (${VIEW_NAMES.join('|')})` }
+    }
+    declared = views as ViewName[]
+  }
+  const minSnapshots = declared.length ? 0 : 1
+  if (!Array.isArray(snapshots) || snapshots.length < minSnapshots || snapshots.length > MAX_SNAPSHOTS) {
+    return { ok: false, error: `snapshots must be ${minSnapshots}-${MAX_SNAPSHOTS} items` }
   }
   const out: Snapshot[] = []
   for (const [i, s] of snapshots.entries()) {
@@ -94,9 +121,12 @@ export function checkPublish(body: unknown): CheckResult {
     if (typeof sha256 !== 'string' || createHash('sha256').update(text, 'utf8').digest('hex') !== sha256) {
       return { ok: false, error: `snapshot ${i}: sha256 does not match the text` }
     }
+    if (declared.length && !declared.includes(view as ViewName)) {
+      return { ok: false, error: `snapshot ${i}: view ${view} is not in the declared views` }
+    }
     out.push({ view: view as ViewName, key, text, sha256 })
   }
-  return { ok: true, snapshots: out }
+  return { ok: true, snapshots: out, views: publishedViews(out, declared) as ViewName[] }
 }
 
 export type LookupResult = { ok: true; text: string; publishedAt: string | null } | { ok: false; error: string }

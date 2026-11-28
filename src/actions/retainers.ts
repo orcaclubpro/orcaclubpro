@@ -5,6 +5,8 @@ import { isMcpRequest, runOutsideMcp } from '@/lib/payload/access/mcpMoney'
 import { getCurrentUser } from '@/actions/auth'
 import { getPayload } from 'payload'
 import config from '@payload-config'
+import { publicErrorMessage } from '@/lib/mcp/publicError'
+import { updateIfUnchanged } from '@/lib/payload/updateIfUnchanged'
 import { cycleFor, nextCycleStart, type Cycle } from '@/lib/retainers/cycle'
 import {
   dayKey,
@@ -594,7 +596,8 @@ export async function getRetainerSummary(clientAccountId: string, refDate?: stri
         },
         select: { hours: true } as any,
         depth: 0,
-        limit: 2000,
+        limit: 0,
+        pagination: false,
       })
       const firstCycleStart = cycleFor(era.anchor, era.anchor).start
       const lastCycleStart = cycleFor(era.anchor, era.since).start
@@ -625,7 +628,8 @@ export async function getRetainerSummary(clientAccountId: string, refDate?: stri
           where: historyWhere(retainer, histCycle, era.since) as any,
           sort: '-date',
           depth: 0,
-          limit: 500,
+          limit: 0,
+          pagination: false,
         }),
         payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
         payload.find({
@@ -691,7 +695,8 @@ export async function getRetainerSummary(clientAccountId: string, refDate?: stri
           where: pitchWhere(retainer) as any,
           sort: '-date',
           depth: 0,
-          limit: 500,
+          limit: 0,
+          pagination: false,
         }),
         payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
       ])
@@ -739,7 +744,8 @@ export async function getRetainerSummary(clientAccountId: string, refDate?: stri
         },
         sort: '-date',
         depth: 0,
-        limit: 500,
+        limit: 0,
+        pagination: false,
       }),
       payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
       // The orders billed for this cycle AND the next one, in one query.
@@ -829,7 +835,7 @@ export async function getRetainerSummary(clientAccountId: string, refDate?: stri
     }
   } catch (error) {
     console.error('[getRetainerSummary]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to load retainer' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to load retainer') }
   }
 }
 
@@ -878,7 +884,8 @@ export async function getRetainerPortfolio() {
     const { docs } = await payload.find({
       collection: 'retainers',
       where: { status: { in: ['active', 'scoping'] } },
-      limit: 200,
+      limit: 0,
+      pagination: false,
       depth: 0,
     })
 
@@ -915,7 +922,8 @@ export async function getRetainerPortfolio() {
             collection: 'retainer-time-entries',
             where: pitchWhere(r) as any,
             depth: 0,
-            limit: 500,
+            limit: 0,
+            pagination: false,
           })
           const all = scopeEntries as TimeEntryDoc[]
           const pitch = computePitch(
@@ -957,7 +965,8 @@ export async function getRetainerPortfolio() {
             ],
           },
           depth: 0,
-          limit: 500,
+          limit: 0,
+          pagination: false,
         })
         const logged = (entries as TimeEntryDoc[]).filter((e) => e.status !== 'draft')
         const totals = computeTotals(logged, terms.hoursPerMonth, terms.overageRate)
@@ -1002,7 +1011,7 @@ export async function getRetainerPortfolio() {
     return { success: true as const, rows }
   } catch (error) {
     console.error('[getRetainerPortfolio]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to load portfolio' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to load portfolio') }
   }
 }
 
@@ -1183,7 +1192,7 @@ export async function setRetainer(input: {
     return { success: true as const, id: existing.id, scheduledFor, cancelled }
   } catch (error) {
     console.error('[setRetainer]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to save retainer' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to save retainer') }
   }
 }
 
@@ -1213,7 +1222,7 @@ export async function cancelScheduledChange(retainerId: string) {
     return { success: true as const }
   } catch (error) {
     console.error('[cancelScheduledChange]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to cancel the change' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to cancel the change') }
   }
 }
 
@@ -1233,7 +1242,7 @@ export async function setRetainerScope(input: { retainerId: string; scopeSummary
     return { success: true as const }
   } catch (error) {
     console.error('[setRetainerScope]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to save scope' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to save scope') }
   }
 }
 
@@ -1320,7 +1329,8 @@ export async function activateRetainerPlan(input: {
       collection: 'retainer-time-entries',
       where: pitchWhere(existing) as any,
       depth: 0,
-      limit: 500,
+      limit: 0,
+      pagination: false,
     })
 
     let carried = 0
@@ -1355,7 +1365,7 @@ export async function activateRetainerPlan(input: {
     return { success: true as const, id: existing.id, activatedAt: anchor, carried }
   } catch (error) {
     console.error('[activateRetainerPlan]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to start retainer' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to start retainer') }
   }
 }
 
@@ -1428,7 +1438,7 @@ export async function setRetainerProposal(input: {
     return { success: true as const }
   } catch (error) {
     console.error('[setRetainerProposal]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to save proposal' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to save proposal') }
   }
 }
 
@@ -1456,7 +1466,8 @@ export async function getRetainerProposalModel(retainerId: string) {
       where: pitchWhere(retainer) as any,
       sort: 'date',
       depth: 0,
-      limit: 500,
+      limit: 0,
+      pagination: false,
     }),
     payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
   ])
@@ -1640,7 +1651,7 @@ export async function sendRetainerProposalEmail(input: {
     return { success: true as const, recipients, sentAt, recapAttached: attachments.length > 1 }
   } catch (error) {
     console.error('[sendRetainerProposalEmail]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to send proposal' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to send proposal') }
   }
 }
 
@@ -1681,7 +1692,8 @@ export async function getScopeRecapModel(retainerId: string) {
         where: pitchWhere(retainer) as any,
         sort: 'date',
         depth: 0,
-        limit: 500,
+        limit: 0,
+        pagination: false,
       }),
       payload.findByID({ collection: 'client-accounts', id: clientAccountId, depth: 0 }).catch(() => null),
     ])
@@ -1712,7 +1724,7 @@ export async function getScopeRecapModel(retainerId: string) {
     return { success: true as const, model, retainerId: retainer.id, clientAccountId }
   } catch (error) {
     console.error('[getScopeRecapModel]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to build recap' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to build recap') }
   }
 }
 
@@ -1802,7 +1814,7 @@ export async function endRetainerPlan(input: {
     return { success: true as const, applied: true as const, deactivateOn: null }
   } catch (error) {
     console.error('[endRetainerPlan]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to end the plan' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to end the plan') }
   }
 }
 
@@ -1849,7 +1861,7 @@ export async function setRetainerActive(retainerId: string, active: boolean) {
     return { success: true as const, deactivateOn: null }
   } catch (error) {
     console.error('[setRetainerActive]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to update retainer' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to update retainer') }
   }
 }
 
@@ -1880,7 +1892,7 @@ export async function setRetainerAnchor(retainerId: string, date: string) {
     return { success: true as const, activatedAt: dayToIso(day) }
   } catch (error) {
     console.error('[setRetainerAnchor]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to re-anchor retainer' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to re-anchor retainer') }
   }
 }
 
@@ -1946,7 +1958,7 @@ export async function logHours(input: {
     return { success: true as const, id: entry.id, entry: entry as unknown as TimeEntryDoc }
   } catch (error) {
     console.error('[logHours]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to log hours' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to log hours') }
   }
 }
 
@@ -2007,7 +2019,7 @@ export async function createDraft(input: {
     return { success: true as const, id: entry.id, entry: entry as unknown as TimeEntryDoc }
   } catch (error) {
     console.error('[createDraft]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to create draft' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to create draft') }
   }
 }
 
@@ -2075,7 +2087,7 @@ export async function updateTimeEntry(input: {
     return { success: true as const, id: input.id, entry: updated as unknown as TimeEntryDoc }
   } catch (error) {
     console.error('[updateTimeEntry]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to update entry' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to update entry') }
   }
 }
 
@@ -2130,7 +2142,7 @@ export async function logPlannedHours(input: {
     return { success: true as const, id: logged.id }
   } catch (error) {
     console.error('[logPlannedHours]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to log planned hours' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to log planned hours') }
   }
 }
 
@@ -2228,27 +2240,29 @@ export async function saveRecapDraft(input: {
     const { retainer, cycle } = summary
 
     // Replace this cycle's row, leave every other cycle's row untouched (including
-    // its original author — only the row being written gets stamped).
-    const existing = (((retainer as any).recapDrafts ?? []) as RecapDraftRow[]).filter(
-      (r) => cycleKey(r.cycleStart) !== cycleKey(cycle.start),
-    )
-    const rows: RecapDraftRow[] = [
-      ...existing,
-      {
-        cycleStart: cycle.start,
-        narrative: pickRecapNarrative(input.recap),
-        draftedAt: new Date().toISOString(),
-        draftedBy: user.id,
-        source: input.source ?? 'composer',
-      },
-    ]
-
+    // its original author — only the row being written gets stamped). Built from the
+    // rows as they are at write time (#10), so two cycles drafted at once both land.
+    const row: RecapDraftRow = {
+      cycleStart: cycle.start,
+      narrative: pickRecapNarrative(input.recap),
+      draftedAt: new Date().toISOString(),
+      draftedBy: user.id,
+      source: input.source ?? 'composer',
+    }
     const payload = await getPayload({ config })
-    await payload.update({
+    const saved = await updateIfUnchanged(payload, {
       collection: 'retainers',
-      id: retainer.id,
-      data: { recapDrafts: rows } as any,
+      id: String(retainer.id),
+      build: (doc) => ({
+        data: {
+          recapDrafts: [
+            ...((doc.recapDrafts ?? []) as RecapDraftRow[]).filter((r) => cycleKey(r.cycleStart) !== cycleKey(cycle.start)),
+            row,
+          ],
+        },
+      }),
     })
+    if (!saved.ok) return { success: false as const, error: saved.error }
 
     if (user.username) revalidatePath(`/u/${user.username}/clients`)
     return {
@@ -2258,7 +2272,7 @@ export async function saveRecapDraft(input: {
     }
   } catch (error) {
     console.error('[saveRecapDraft]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to save recap draft' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to save recap draft') }
   }
 }
 
@@ -2324,7 +2338,7 @@ export async function getRecapModel(clientAccountId: string, refDate?: string) {
     }
   } catch (error) {
     console.error('[getRecapModel]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to build recap' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to build recap') }
   }
 }
 
@@ -2413,7 +2427,7 @@ export async function getRetainerBillingModel(clientAccountId: string, ref?: str
     }
   } catch (error) {
     console.error('[getRetainerBillingModel]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to load billing model' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to load billing model') }
   }
 }
 
@@ -2746,7 +2760,7 @@ export async function sendRetainerInvoice(input: {
         .catch((e) => console.error('[sendRetainerInvoice] Failed to remove orphaned package:', e))
     }
     console.error('[sendRetainerInvoice]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to send retainer invoice' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to send retainer invoice') }
   }
 }
 
@@ -2845,7 +2859,7 @@ export async function resetRetainerInvoice(input: { retainerId: string; cycleSta
     }
   } catch (error) {
     console.error('[resetRetainerInvoice]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to reset invoice' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to reset invoice') }
   }
 }
 
@@ -2995,7 +3009,7 @@ export async function sendRetainerRecapEmail(input: {
     return { success: true as const, recipients, attachmentCount: attachments.length }
   } catch (error) {
     console.error('[sendRetainerRecapEmail]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to send recap email' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to send recap email') }
   }
 }
 
@@ -3027,6 +3041,6 @@ export async function deleteTimeEntry(id: string) {
     return { success: true as const }
   } catch (error) {
     console.error('[deleteTimeEntry]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to delete entry' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to delete entry') }
   }
 }

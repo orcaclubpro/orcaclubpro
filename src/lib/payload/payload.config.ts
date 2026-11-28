@@ -1,6 +1,11 @@
 import sharp from 'sharp'
 import { seoPlugin } from '@payloadcms/plugin-seo'
 import { stripePlugin } from '@payloadcms/plugin-stripe'
+// plugin-stripe (3.94) wraps webhook handlers in `waitUntil` from @vercel/functions,
+// loaded with a runtime import the bundler can't see, so on Vercel the handlers keep
+// running after the 200 instead of being frozen mid-write. This import (the package is
+// in next.config serverExternalPackages) makes Next trace it into the server output.
+import '@vercel/functions'
 import {
   handleInvoicePaid,
   handleInvoicePaymentFailed,
@@ -264,13 +269,13 @@ const Leads: CollectionConfig = {
     {
       name: 'shopifyCustomerId',
       type: 'text',
-      // SECURITY: auto-populated by hook — not writable by anyone via API
+      // LEGACY: Shopify integration removed (Nov 2026); nothing writes this anymore.
       access: {
         create: () => false,
         update: () => false,
       },
       admin: {
-        description: 'Shopify customer ID (auto-populated)',
+        description: 'Legacy Shopify customer ID. The Shopify integration was removed; no longer written.',
         position: 'sidebar',
         readOnly: true,
       },
@@ -279,13 +284,13 @@ const Leads: CollectionConfig = {
       name: 'shopifyPasswordGenerated',
       type: 'checkbox',
       defaultValue: false,
-      // SECURITY: auto-populated by hook — not writable by anyone via API
+      // LEGACY: Shopify integration removed (Nov 2026); nothing writes this anymore.
       access: {
         create: () => false,
         update: () => false,
       },
       admin: {
-        description: 'Whether a Shopify password was generated',
+        description: 'Legacy flag from the removed Shopify integration. No longer written.',
         position: 'sidebar',
         readOnly: true,
       },

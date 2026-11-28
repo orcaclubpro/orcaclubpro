@@ -1,5 +1,27 @@
-import type { CollectionConfig } from 'payload'
+import { APIError } from 'payload'
+import type { CollectionBeforeChangeHook, CollectionConfig } from 'payload'
+import { isMcpRequest } from '../access/mcpMoney'
+import { sowDocumentMoneyChanges } from '@/lib/mcp/writeGuard'
 import { adminOrUser, adminOrProjectMember } from '../access'
+
+/**
+ * MCP updates may not change a SOW's money terms in `documentData` (#11): the
+ * Payload-level half of save_sow's lock (src/lib/mcp/writeGuard.ts
+ * sowDocumentMoneyChanges), so a REST PATCH with an OAuth bearer or API key is
+ * refused as well. Staff browser sessions are unaffected.
+ */
+export const rejectMcpSowMoneyEdits: CollectionBeforeChangeHook = ({ data, operation, originalDoc, req }) => {
+  if (operation !== 'update' || !data?.documentData || !originalDoc?.documentData || !isMcpRequest(req)) return data
+  const packageLinked = Boolean(data.packageRef ?? originalDoc.packageRef)
+  const changed = sowDocumentMoneyChanges(originalDoc.documentData, data.documentData, { packageLinked })
+  if (changed.length) {
+    throw new APIError(
+      `SOW money terms are read-only over MCP (${changed.join(', ')}). Send them back unchanged or leave them out.`,
+      403,
+    )
+  }
+  return data
+}
 
 /**
  * Files Collection
@@ -29,6 +51,7 @@ export const Files: CollectionConfig = {
     delete: adminOrUser, // Only admin/user can delete files
   },
   hooks: {
+    beforeChange: [rejectMcpSowMoneyEdits],
     beforeValidate: [
       ({ data, operation }) => {
         // Auto-populate name from file if name is empty

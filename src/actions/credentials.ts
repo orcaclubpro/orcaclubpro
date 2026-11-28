@@ -5,12 +5,27 @@ import { getPayload } from 'payload'
 import config from '@payload-config'
 import { baseEmailTemplate } from '@/lib/email/templates/base'
 import { cookies } from 'next/headers'
+import type { Payload } from 'payload'
+import {
+  signVaultSession,
+  VAULT_COOKIE,
+  VAULT_MAX_AGE,
+  verifyVaultSession,
+} from '@/lib/vault/session'
+import { accountAccessError, isAssignedTo, relId } from '@/lib/auth/staffScope'
 
-const VAULT_COOKIE = 'orcaclub-vault-session'
-const VAULT_MAX_AGE = 60 * 60 // 1 hour of inactivity (sliding — refreshed on each checkVaultSession)
+const VAULT_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/',
+  maxAge: VAULT_MAX_AGE,
+}
 
 /** Verify the currently-authenticated user's account password.
- *  On success, fires a non-blocking security notification email to the account. */
+ *  On success, sends a security notification email to the account (awaited,
+ *  non-fatal — a floating promise is dropped when the serverless function
+ *  freezes after the action returns). */
 export async function verifyCurrentPassword(password: string): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await getCurrentUser()
@@ -19,8 +34,8 @@ export async function verifyCurrentPassword(password: string): Promise<{ success
     const payload = await getPayload({ config })
     await payload.login({ collection: 'users', data: { email: user.email, password } })
 
-    // Non-blocking security notification email
-    ;(async () => {
+    // Security notification email — awaited, never fails the unlock.
+    {
       try {
         const now = new Date()
         const formatted = now.toLocaleString('en-US', {
@@ -98,7 +113,7 @@ export async function verifyCurrentPassword(password: string): Promise<{ success
       } catch (e) {
         console.error('[verifyCurrentPassword] Notification email failed:', e)
       }
-    })()
+    }
 
     return { success: true }
   } catch {
@@ -107,8 +122,8 @@ export async function verifyCurrentPassword(password: string): Promise<{ success
 }
 
 /**
- * Verify password and persist a 24-hour vault session cookie.
- * Returns `expiresAt` (ms timestamp) so the client can show a countdown.
+ * Verify password and persist a signed vault-session cookie (sliding,
+ * VAULT_MAX_AGE of inactivity). Returns `expiresAt` (ms) for the countdown.
  */
 export async function unlockVault(
   password: string,
@@ -121,64 +136,38 @@ export async function unlockVault(
   if (!user?.id) return { success: false, error: 'Not authenticated' }
 
   const unlockedAt = Date.now()
-  const expiresAt = unlockedAt + VAULT_MAX_AGE * 1000
-
   const cookieStore = await cookies()
-  cookieStore.set(
-    VAULT_COOKIE,
-    JSON.stringify({ userId: String(user.id), unlockedAt: new Date(unlockedAt).toISOString() }),
-    {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: VAULT_MAX_AGE,
-    },
-  )
+  cookieStore.set(VAULT_COOKIE, signVaultSession(user.id, unlockedAt), VAULT_COOKIE_OPTIONS)
 
-  return { success: true, expiresAt }
+  return { success: true, expiresAt: unlockedAt + VAULT_MAX_AGE * 1000 }
+}
+
+/** The current user's verified vault session time (ms), or null. Never throws. */
+async function readVaultSession(userId: string | number): Promise<number | null> {
+  try {
+    const cookieStore = await cookies()
+    return verifyVaultSession(cookieStore.get(VAULT_COOKIE)?.value, userId)
+  } catch {
+    return null
+  }
 }
 
 /**
- * Check whether the current user has an active vault session.
- * Validates the cookie belongs to the authenticated user and hasn't expired.
+ * Check whether the current user has an active vault session (signed cookie,
+ * same user, within VAULT_MAX_AGE). A valid check slides the window.
  */
 export async function checkVaultSession(): Promise<{ unlocked: boolean; expiresAt?: number }> {
   try {
     const user = await getCurrentUser()
     if (!user?.id) return { unlocked: false }
+    if ((await readVaultSession(user.id)) === null) return { unlocked: false }
 
-    const cookieStore = await cookies()
-    const raw = cookieStore.get(VAULT_COOKIE)?.value
-    if (!raw) return { unlocked: false }
-
-    const data = JSON.parse(raw) as { userId?: string; unlockedAt?: string }
-    // Ensure the cookie belongs to the currently authenticated user
-    if (data.userId !== String(user.id)) return { unlocked: false }
-
-    const lastActiveAt = data.unlockedAt ? new Date(data.unlockedAt).getTime() : 0
-    // Inactivity check: lock only if more than VAULT_MAX_AGE has passed since the
-    // last activity, not since the original unlock.
-    if (Date.now() - lastActiveAt > VAULT_MAX_AGE * 1000) return { unlocked: false }
-
-    // Sliding window: each valid check counts as activity and resets the timer,
-    // so the vault stays open while in use and re-locks only after
-    // VAULT_MAX_AGE of inactivity.
+    // Sliding window: each valid check counts as activity and resets the timer.
     const refreshedAt = Date.now()
-    const expiresAt = refreshedAt + VAULT_MAX_AGE * 1000
-    cookieStore.set(
-      VAULT_COOKIE,
-      JSON.stringify({ userId: String(user.id), unlockedAt: new Date(refreshedAt).toISOString() }),
-      {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: VAULT_MAX_AGE,
-      },
-    )
+    const cookieStore = await cookies()
+    cookieStore.set(VAULT_COOKIE, signVaultSession(user.id, refreshedAt), VAULT_COOKIE_OPTIONS)
 
-    return { unlocked: true, expiresAt }
+    return { unlocked: true, expiresAt: refreshedAt + VAULT_MAX_AGE * 1000 }
   } catch {
     return { unlocked: false }
   }
@@ -188,6 +177,124 @@ export async function checkVaultSession(): Promise<{ unlocked: boolean; expiresA
 export async function lockVault(): Promise<void> {
   const cookieStore = await cookies()
   cookieStore.delete(VAULT_COOKIE)
+}
+
+// ── Authorization ─────────────────────────────────────────────────────────────
+
+type CredUser = { id: string; role?: string | null; clientAccount?: unknown }
+
+/**
+ * May `user` act on credentials of `projectId`?
+ *  - admin: always
+ *  - `user`: assigned to the project, or to the project's client account
+ *  - client (only when `allowClient`): the project belongs to their account
+ */
+async function credentialProjectAccess(
+  payload: Payload,
+  user: CredUser,
+  projectId: string | null,
+  { allowClient }: { allowClient: boolean },
+  accountCache: Map<string, boolean> = new Map(),
+): Promise<boolean> {
+  if (!projectId) return false
+  if (user.role === 'admin') return true
+  const project = await payload
+    .findByID({
+      collection: 'projects',
+      id: projectId,
+      depth: 0,
+      select: { client: true, assignedTo: true },
+      overrideAccess: true,
+    })
+    .catch(() => null)
+  if (!project) return false
+  const clientId = relId((project as any).client)
+  if (user.role === 'client') {
+    return allowClient && !!clientId && clientId === relId(user.clientAccount)
+  }
+  if (user.role !== 'user') return false
+  if (isAssignedTo(user, (project as any).assignedTo)) return true
+  if (!clientId) return false
+  if (!accountCache.has(clientId)) {
+    const account = await payload
+      .findByID({
+        collection: 'client-accounts',
+        id: clientId,
+        depth: 0,
+        select: { assignedTo: true },
+        overrideAccess: true,
+      })
+      .catch(() => null)
+    accountCache.set(clientId, accountAccessError(user, account) === null)
+  }
+  return accountCache.get(clientId) === true
+}
+
+// ── Secrets (after unlock) ────────────────────────────────────────────────────
+
+export interface VaultSecrets {
+  id: string
+  username: string | null
+  password: string | null
+  secrets: Array<{ id?: string; key: string; value: string }>
+}
+
+/**
+ * The vault-only fields (username, password, secrets) of the given credentials.
+ * Page loaders send credential metadata only; the credentials tabs call this
+ * after unlocking. Requires a valid signed vault session for the current user,
+ * and returns only credentials the user may access (admin; staff assigned to
+ * the project or its client; the client who owns the project).
+ */
+export async function getVaultSecrets(
+  ids: string[],
+): Promise<{ success: boolean; locked?: boolean; secrets?: VaultSecrets[]; error?: string }> {
+  try {
+    const user = await getCurrentUser()
+    if (!user?.id) return { success: false, error: 'Not authenticated' }
+    if ((await readVaultSession(user.id)) === null) return { success: false, locked: true, error: 'Vault is locked' }
+
+    const wanted = Array.from(new Set((ids ?? []).map(String).filter(Boolean))).slice(0, 500)
+    if (wanted.length === 0) return { success: true, secrets: [] }
+
+    const payload = await getPayload({ config })
+    const { docs } = await payload.find({
+      collection: 'credentials',
+      where: { id: { in: wanted } },
+      depth: 0,
+      limit: wanted.length,
+      pagination: false,
+      select: { project: true, username: true, password: true, secrets: true },
+      overrideAccess: true,
+    })
+
+    const accountCache = new Map<string, boolean>()
+    const projectCache = new Map<string, boolean>()
+    const out: VaultSecrets[] = []
+    for (const doc of docs as any[]) {
+      const projectId = relId(doc.project)
+      if (!projectId) continue
+      if (!projectCache.has(projectId)) {
+        projectCache.set(
+          projectId,
+          await credentialProjectAccess(payload, user as CredUser, projectId, { allowClient: true }, accountCache),
+        )
+      }
+      if (!projectCache.get(projectId)) continue
+      out.push({
+        id: String(doc.id),
+        username: doc.username ?? null,
+        password: doc.password ?? null,
+        secrets: Array.isArray(doc.secrets)
+          ? doc.secrets.map((x: any) => ({ id: x.id, key: x.key ?? '', value: x.value ?? '' }))
+          : [],
+      })
+    }
+    return { success: true, secrets: out }
+  } catch (error) {
+    console.error('[getVaultSecrets]', error)
+    return { success: false, error: 'Failed to load credentials' }
+  }
 }
 
 interface SecretInput {
@@ -212,6 +319,11 @@ export async function createCredential(data: CredentialInput) {
 
     const payload = await getPayload({ config })
 
+    // Admin, or staff assigned to the project (or its client account).
+    if (!(await credentialProjectAccess(payload, user as CredUser, data.projectId, { allowClient: false }))) {
+      return { success: false, error: 'Access denied' }
+    }
+
     const credential = await payload.create({
       collection: 'credentials',
       data: {
@@ -224,7 +336,7 @@ export async function createCredential(data: CredentialInput) {
       },
     })
 
-    return { success: true, credential }
+    return { success: true, credential: { id: String(credential.id), title: credential.title } }
   } catch (error) {
     console.error('[createCredential]', error)
     return {
@@ -241,28 +353,15 @@ export async function updateCredential(id: string, data: Partial<CredentialInput
 
     const payload = await getPayload({ config })
 
-    // SECURITY: verify the caller owns the credential's project before editing.
-    // Without this, any authenticated user could overwrite any project's
-    // credentials by guessing/enumerating credential IDs (cross-tenant IDOR).
-    const existing = await payload.findByID({ collection: 'credentials', id, depth: 1 })
-    const project = existing?.project
-    if (!project || typeof project === 'string') {
-      return { success: false, error: 'Access denied' }
-    }
-
-    const projectClientId =
-      typeof project.client === 'string' ? project.client : (project.client as any)?.id
-    const assignedIds = (Array.isArray(project.assignedTo) ? project.assignedTo : [])
-      .map((a: any) => (typeof a === 'string' ? a : a?.id))
-      .filter(Boolean)
-    const userClientId =
-      typeof user.clientAccount === 'string' ? user.clientAccount : (user.clientAccount as any)?.id
-
-    const authorized =
-      user.role === 'admin' ||
-      (user.role === 'user' && assignedIds.includes(user.id)) ||
-      (user.role === 'client' && userClientId && projectClientId === userClientId)
-
+    // SECURITY: verify the caller may act on the credential's project before
+    // editing — otherwise any signed-in user could overwrite any project's
+    // credentials by enumerating ids (cross-tenant IDOR).
+    const existing = await payload
+      .findByID({ collection: 'credentials', id, depth: 0, select: { project: true }, overrideAccess: true })
+      .catch(() => null)
+    const authorized = await credentialProjectAccess(payload, user as CredUser, relId(existing?.project), {
+      allowClient: true,
+    })
     if (!authorized) {
       return { success: false, error: 'Access denied' }
     }
@@ -280,7 +379,7 @@ export async function updateCredential(id: string, data: Partial<CredentialInput
       data: updateData as any,
     })
 
-    return { success: true, credential }
+    return { success: true, credential: { id: String(credential.id), title: credential.title } }
   } catch (error) {
     console.error('[updateCredential]', error)
     return {
@@ -297,6 +396,15 @@ export async function deleteCredential(id: string) {
     if (user.role === 'client') return { success: false, error: 'Access denied' }
 
     const payload = await getPayload({ config })
+
+    // Admin, or staff assigned to the credential's project (or its client account).
+    const existing = await payload
+      .findByID({ collection: 'credentials', id, depth: 0, select: { project: true }, overrideAccess: true })
+      .catch(() => null)
+    if (!existing) return { success: false, error: 'Credential not found' }
+    if (!(await credentialProjectAccess(payload, user as CredUser, relId(existing.project), { allowClient: false }))) {
+      return { success: false, error: 'Access denied' }
+    }
 
     await payload.delete({
       collection: 'credentials',

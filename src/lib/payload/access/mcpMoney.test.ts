@@ -18,6 +18,7 @@ const {
   MONEY_RECALC_CONTEXT,
   RETAINER_MCP_MONEY,
   rejectMcpMoneyWrites,
+  rejectMcpPackageLineTermEdits,
   runAsMcp,
   runOutsideMcp,
 } = await import('./mcpMoney')
@@ -80,3 +81,29 @@ describe('MCP money lock covers plan shape and account billing fields (audit 202
     ).not.toThrow()
   })
 })
+
+describe('package line terms are locked for MCP updates (#11)', () => {
+  const pkg = {
+    lineItems: [{ id: 'l1', name: 'Build', quantity: 1, hours: 10, sourceServiceItem: 'si1', isRecurring: false }],
+  }
+  const run = (data: Record<string, unknown>, operation = 'update', mcp = true) => {
+    const call = () => rejectMcpPackageLineTermEdits({ data, originalDoc: pkg, operation, req: { context: {} } } as any)
+    return mcp ? runAsMcp(call) : call()
+  }
+
+  test('quantity, hours, catalog item and new lines are refused', () => {
+    expect(() => run({ lineItems: [{ ...pkg.lineItems[0], quantity: 50 }] })).toThrow(/quantity/)
+    expect(() => run({ lineItems: [{ ...pkg.lineItems[0], hours: 100 }] })).toThrow(/hours/)
+    expect(() => run({ lineItems: [{ ...pkg.lineItems[0], sourceServiceItem: 'si2' }] })).toThrow(/sourceServiceItem/)
+    expect(() => run({ lineItems: [...pkg.lineItems, { id: 'l2', name: 'Extra', quantity: 1, sourceServiceItem: 'si1' }] })).toThrow()
+  })
+
+  test('renaming a line, a populated relationship round-trip, creates and non-MCP edits pass', () => {
+    expect(() => run({ lineItems: [{ ...pkg.lineItems[0], name: 'Website build' }] })).not.toThrow()
+    expect(() => run({ lineItems: [{ ...pkg.lineItems[0], sourceServiceItem: { id: 'si1', name: 'x' } }] })).not.toThrow()
+    expect(() => run({ lineItems: [{ name: 'New', quantity: 3, hours: 2, sourceServiceItem: 'si1' }] }, 'create')).not.toThrow()
+    expect(() => run({ lineItems: [{ ...pkg.lineItems[0], quantity: 50 }] }, 'update', false)).not.toThrow()
+    expect(() => run({ name: 'Renamed' })).not.toThrow()
+  })
+})
+

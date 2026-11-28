@@ -6,7 +6,7 @@ const nextConfig = {
   // Disable source maps in production to reduce memory usage
   productionBrowserSourceMaps: false,
 
-  // Turbopack configuration (stable in Next.js 15)
+  // Turbopack configuration (default bundler in Next.js 16)
   turbopack: {
     // Configure turbopack options if needed
   },
@@ -17,6 +17,12 @@ const nextConfig = {
   // failure that never shows up locally, where the repo is on disk anyway.
   // Scoped to `/*` rather than the one route because a Server Action can be
   // bundled wherever it is imported, and 140KB is not worth a silent outage.
+  // Loaded at runtime by @payloadcms/plugin-stripe (dynamic import hidden from the
+  // bundler) to keep webhook handlers alive after the 200 via waitUntil. External so
+  // it stays a real node_modules package that output tracing copies (with deps);
+  // payload.config.ts imports it so the trace sees it.
+  serverExternalPackages: ['@vercel/functions'],
+
   outputFileTracingIncludes: {
     '/*': ['src/lib/forms/**/*'],
   },
@@ -28,12 +34,10 @@ const nextConfig = {
       '@payloadcms/next',
       '@payloadcms/richtext-lexical',
       'lucide-react',
-      '@radix-ui/react-avatar',
       '@radix-ui/react-dialog',
       '@radix-ui/react-dropdown-menu',
       '@radix-ui/react-label',
       '@radix-ui/react-progress',
-      '@radix-ui/react-scroll-area',
       '@radix-ui/react-select',
       '@radix-ui/react-separator',
       '@radix-ui/react-slot',
@@ -41,10 +45,7 @@ const nextConfig = {
       '@radix-ui/react-tabs',
       '@radix-ui/react-tooltip',
       'sonner',
-      'recharts'
     ],
-    // Enable webpack memory optimizations
-    webpackMemoryOptimizations: true,
     // Inline critical CSS to reduce render-blocking resources
     optimizeCss: true,
     // Client router cache: serve recently-visited dynamic routes (dashboard
@@ -53,19 +54,6 @@ const nextConfig = {
       dynamic: 30,
       static: 180,
     },
-  },
-  
-  // Webpack configuration for bun compatibility
-  webpack: (config, { isServer }) => {
-    // Optimize for bun runtime
-    if (process.env.USE_BUN_RUNTIME !== 'false') {
-      config.resolve.alias = {
-        ...config.resolve.alias,
-        // Add any bun-specific aliases here if needed
-      };
-    }
-    
-    return config;
   },
   
   // Build-time environment variables
@@ -83,7 +71,6 @@ const nextConfig = {
   
   // Image optimization
   images: {
-    domains: [],
     formats: ['image/avif', 'image/webp'],
   },
   

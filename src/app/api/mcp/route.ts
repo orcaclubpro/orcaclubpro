@@ -35,7 +35,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 
 import { getCurrentUser } from '@/actions/auth'
-import { registerOrcaclubTools } from '@/lib/mcp/tools'
+import { auditRejectedWriteCalls, registerOrcaclubTools } from '@/lib/mcp/tools'
 import { runAsMcp } from '@/lib/payload/access/mcpMoney'
 import { SCOPE, protectedResourceMetadataUrl } from '@/lib/oauth/core'
 
@@ -73,8 +73,16 @@ async function handle(req: Request): Promise<Response> {
     enableJsonResponse: true,
   })
 
+  // The SDK rejects a call whose arguments fail the tool's schema before any handler
+  // runs; audit those write calls from a copy of the body (the transport reads the original).
+  const body = await req
+    .clone()
+    .json()
+    .catch(() => null)
+
   try {
     await server.connect(transport)
+    await auditRejectedWriteCalls(body)
     // Mark everything this request does as MCP: Payload refuses money writes from it.
     return await runAsMcp(() => transport.handleRequest(req))
   } finally {

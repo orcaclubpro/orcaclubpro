@@ -40,7 +40,9 @@ import { OrderCreationView as OrderCreationView_71b52cdd9543c07c1874ea3e119617ee
 import { TimelinesBuilderView as TimelinesBuilderView_2feabaf31132f97746fda1c412a155e9 } from '@/components/payload/timelines/TimelinesBuilderView'
 import { default as default_7b22a19c71d70ad4ab3a5821bd557da0 } from '@/components/payload/CustomLogin'
 import { default as default_2b7937fe8a1db97f7a2ed004951e793e } from '@/components/payload/CustomAccount'
+import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
+/** @type import('payload').ImportMap */
 export const importMap = {
   "@/components/payload/ConvertToClientButton#default": default_4a104c594d72466008202e21256b8cd0,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
@@ -83,5 +85,6 @@ export const importMap = {
   "@/components/payload/order-creation/OrderCreationView#OrderCreationView": OrderCreationView_71b52cdd9543c07c1874ea3e119617ee,
   "@/components/payload/timelines/TimelinesBuilderView#TimelinesBuilderView": TimelinesBuilderView_2feabaf31132f97746fda1c412a155e9,
   "@/components/payload/CustomLogin#default": default_7b22a19c71d70ad4ab3a5821bd557da0,
-  "@/components/payload/CustomAccount#default": default_2b7937fe8a1db97f7a2ed004951e793e
+  "@/components/payload/CustomAccount#default": default_2b7937fe8a1db97f7a2ed004951e793e,
+  "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }

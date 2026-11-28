@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import { cookies } from 'next/headers'
 import { getAuthenticatedUser } from '@/lib/payload/get-current-user'
+import { PREVIEW_COOKIE } from '@/app/(spaces)/preview'
 
 const SESSION_COOKIE = 'orcaclub-session'
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30 // 30 days — matches payload-token JWT expiry
@@ -105,6 +106,8 @@ export async function logoutAction() {
   const cookieStore = await cookies()
   cookieStore.delete(SESSION_COOKIE)
   cookieStore.delete('orcaclub-vault-session')
+  // "View as client" must not survive sign-out into the next session on this browser.
+  cookieStore.delete(PREVIEW_COOKIE)
   redirect('/login')
 }
 

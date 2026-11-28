@@ -2,7 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { getSessionUser } from '@/app/(spaces)/session'
 import { getPayload } from 'payload'
 import config from '@payload-config'
-import { getClientAccountDetail } from './detail-data'
+import { resolveClientDetailAccess } from './detail-data'
 import type { ClientAccount, Project, User as UserType } from '@/types/payload-types'
 import {
   serializeSprint,
@@ -20,7 +20,9 @@ export async function generateMetadata({
   params: Promise<{ username: string; client: string }>
 }) {
   const { client: clientId } = await params
-  const clientAccount = await getClientAccountDetail(clientId)
+  // Gated like the page: no client name in the title unless the viewer may open it.
+  const user = await getSessionUser()
+  const clientAccount = user ? (await resolveClientDetailAccess(user, clientId)).account : null
   if (!clientAccount) return { title: 'Client — ORCACLUB' }
   return {
     title: `${clientAccount.name} — ORCACLUB`,
@@ -45,11 +47,14 @@ export default async function ClientDetailPage({
 
   const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
+  // The layout's gate doesn't protect this page (they render in parallel), so
+  // run the same cached gate: staff experience only, and a `user` must be assigned.
+  const access = await resolveClientDetailAccess(user, clientId)
+  if (access.decision === 'not-staff') redirect(`/u/${username}`)
+  if (access.decision !== 'allow') notFound()
+  const clientAccount: ClientAccount = access.account
 
   const payload = await getPayload({ config })
-
-  const clientAccount: ClientAccount | null = await getClientAccountDetail(clientId)
-  if (!clientAccount) notFound()
 
   const [{ docs: orderDocs }, { docs: projects }, { docs: clientUsers }, packagesResult, credentialsResult, ndaResult] =
     await Promise.all([
@@ -92,6 +97,9 @@ export default async function ClientDetailPage({
         depth: 1,
         sort: 'title',
         limit: 500,
+        // Metadata only — vault fields are fetched by the tab after unlock (getVaultSecrets).
+        select: { title: true, website: true, project: true },
+        populate: { projects: { name: true } },
       }).catch(() => ({ docs: [] })),
       // The standing NDA. Newest first, and only the fields the status line
       // renders — the record itself lives on the Files tab.

@@ -32,6 +32,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { checkVaultSession, unlockVault, updateCredential } from '@/actions/credentials'
+import { useVaultSecrets } from './useVaultSecrets'
 
 // ─── Badge Colors ─────────────────────────────────────────────────────────────
 
@@ -76,8 +77,11 @@ interface CredentialWithProject {
   project: { id: string; name: string }
 }
 
+/** What the page sends: metadata only. Vault fields arrive after unlock. */
+type CredentialMeta = Omit<CredentialWithProject, 'username' | 'password' | 'secrets'>
+
 interface ClientCredentialsTabProps {
-  credentials: CredentialWithProject[]
+  credentials: CredentialMeta[]
 }
 
 // ─── Copy Button ──────────────────────────────────────────────────────────────
@@ -569,9 +573,13 @@ function ProjectGroup({
 
 type SortView = 'all' | 'by-project'
 
-export function ClientCredentialsTab({ credentials }: ClientCredentialsTabProps) {
+export function ClientCredentialsTab({ credentials: credentialMeta }: ClientCredentialsTabProps) {
   // null = checking persisted session on mount, false = locked, true = unlocked
   const [unlocked, setUnlocked] = useState<boolean | null>(null)
+  // Vault fields are fetched only after unlock (signed session checked server-side).
+  const { credentials, loading: secretsLoading } = useVaultSecrets(credentialMeta, unlocked, () =>
+    setUnlocked(false),
+  )
   const [view, setView] = useState<SortView>('all')
 
   // Restore an existing vault session so the client isn't re-prompted on every
@@ -651,7 +659,7 @@ export function ClientCredentialsTab({ credentials }: ClientCredentialsTabProps)
       </div>
 
       {/* Content */}
-      {unlocked === null ? (
+      {unlocked === null || (unlocked && secretsLoading && credentials.length > 0 && !credentials.some((c) => c.password || c.username || c.secrets.length)) ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="size-5 animate-spin text-[var(--space-text-muted)]" />
         </div>

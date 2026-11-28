@@ -2,7 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { getSessionUser } from '@/app/(spaces)/session'
-import { getClientAccountDetail } from '../../detail-data'
+import { resolveClientDetailAccess } from '../../detail-data'
 import { getPackageDetail, getPackageOrders } from './detail-data'
 import { PackageDetailView } from '@/components/dashboard/PackageDetailView'
 import type { PackageDoc, PackageOrderSummary } from '@/components/dashboard/package-detail/utils'
@@ -20,6 +20,11 @@ export async function generateMetadata({
   params: Promise<{ username: string; client: string; package: string }>
 }) {
   const { client: clientId, package: packageId } = await params
+  // Gated like the page: no package name in the title unless the viewer may open it.
+  const user = await getSessionUser()
+  if (!user || (await resolveClientDetailAccess(user, clientId)).decision !== 'allow') {
+    return { title: 'Package — ORCACLUB' }
+  }
   const pkg = await getPackageDetail(packageId)
   if (!pkg || !belongsToClient(pkg, clientId)) return { title: 'Package — ORCACLUB' }
   return {
@@ -43,12 +48,16 @@ export default async function PackageDetailPage({
   const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
 
-  // The client layout already gates staff-only access and the assignedTo check.
-  const [pkg, clientAccount] = await Promise.all([
+  // The client layout's gate doesn't protect this page (they render in
+  // parallel), so repeat it: staff experience only, and a `user` must be assigned.
+  const [pkg, access] = await Promise.all([
     getPackageDetail(packageId),
-    getClientAccountDetail(clientId),
+    resolveClientDetailAccess(user, clientId),
   ])
-  if (!pkg || !clientAccount || !belongsToClient(pkg, clientId)) notFound()
+  if (access.decision === 'not-staff') redirect(`/u/${username}`)
+  if (access.decision !== 'allow') notFound()
+  const clientAccount = access.account
+  if (!pkg || !belongsToClient(pkg, clientId)) notFound()
 
   const payload = await getPayload({ config })
 

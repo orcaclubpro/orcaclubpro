@@ -61,11 +61,13 @@ export interface ThemeDefinition {
 
 // ─── Shared extended defaults (text / cards / borders per mode) ──────────────
 
+// Text ramp: primary > secondary > tertiary > muted in brightness, and every step
+// clears WCAG AA (4.5:1) on both bg-base and bg-card — themes.test.ts enforces it.
 const DARK_EXTENDED = {
   '--space-text-primary': '#F0F0F0',
-  '--space-text-secondary': '#6B6B6B',
+  '--space-text-secondary': '#C8C8C8',
   '--space-text-tertiary': '#A0A0A0',
-  '--space-text-muted': '#4A4A4A',
+  '--space-text-muted': '#929292',
   '--space-bg-card': '#252525',
   '--space-bg-card-hover': '#2D2D2D',
   '--space-border-hard': '#404040',
@@ -77,9 +79,9 @@ const DARK_EXTENDED = {
 // Warm-paper light defaults, tuned to match the Sonar (blog) design language.
 const LIGHT_EXTENDED = {
   '--space-text-primary': '#15191b', // ink
-  '--space-text-secondary': '#565c5e', // ink-soft
-  '--space-text-tertiary': '#8b8f8a',
-  '--space-text-muted': '#adaba2',
+  '--space-text-secondary': '#474c4e', // ink-soft
+  '--space-text-tertiary': '#5c605d',
+  '--space-text-muted': '#676a66',
   '--space-bg-card': '#fbfaf6', // panel
   '--space-bg-card-hover': '#eae9e1', // hover
   '--space-border-hard': '#d3d2ca', // faint
@@ -95,10 +97,10 @@ const LIGHT_EXTENDED = {
 const STATUS_HUES = {
   ok:     { dark: '#34d399', light: '#047857' }, // done, paid, clear
   active: { dark: '#60a5fa', light: '#1d4ed8' }, // in progress
-  warn:   { dark: '#fbbf24', light: '#b45309' }, // outstanding, overdue, delayed
-  hold:   { dark: '#fb923c', light: '#c2410c' }, // on hold
+  warn:   { dark: '#fbbf24', light: '#a14a07' }, // outstanding, overdue, delayed
+  hold:   { dark: '#fb923c', light: '#b33c0b' }, // on hold
   danger: { dark: '#f87171', light: '#b91c1c' }, // cancelled, failed
-  idle:   { dark: '#94a3b8', light: '#64748b' }, // pending, not started
+  idle:   { dark: '#94a3b8', light: '#5b6779' }, // pending, not started
 } as const
 
 function statusVars(mode: ThemeMode): Record<string, string> {
@@ -209,7 +211,7 @@ export const THEME_LIST: ThemeDefinition[] = [
       '--space-text-primary': '#0a0a0a',
       '--space-text-secondary': '#262626',
       '--space-text-tertiary': '#525252',
-      '--space-text-muted': '#8a8a8a',
+      '--space-text-muted': '#6b6b6b',
       '--space-border-hard': '#c9c9c9',
       '--space-divider': '#e2e2e2',
       '--space-nav-fg': '#0a0a0a',

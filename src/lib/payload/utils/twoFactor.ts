@@ -200,65 +200,7 @@ export async function sendTwoFactorEmail(
 
     payload.logger.info(`[2FA] Verification email sent to ${email}`)
   } catch (error) {
-    payload.logger.error(`[2FA] Failed to send verification email to ${email}:`, error)
+    payload.logger.error({ err: error }, `[2FA] Failed to send verification email to ${email}:`)
     throw error
-  }
-}
-
-/**
- * Verify 2FA code for a user
- */
-export async function verifyTwoFactorCode(
-  payload: Payload,
-  userId: string,
-  code: string
-): Promise<{ success: boolean; message: string }> {
-  try {
-    // Fetch user with 2FA data
-    const user = await payload.findByID({
-      collection: 'users',
-      id: userId,
-    })
-
-    if (!user) {
-      return { success: false, message: 'User not found' }
-    }
-
-    // Check if already verified
-    if (user.twoFactorVerified) {
-      return { success: false, message: 'Account already verified' }
-    }
-
-    // Check if code exists
-    if (!user.twoFactorCode) {
-      return { success: false, message: 'No verification code found. Please request a new code.' }
-    }
-
-    // Check if code matches
-    if (user.twoFactorCode !== code) {
-      return { success: false, message: 'Invalid verification code' }
-    }
-
-    // Check if code has expired
-    if (user.twoFactorExpiry && new Date(user.twoFactorExpiry) < new Date()) {
-      return { success: false, message: 'Verification code has expired. Please request a new code.' }
-    }
-
-    // Update user to mark as verified
-    await payload.update({
-      collection: 'users',
-      id: userId,
-      data: {
-        twoFactorVerified: true,
-        twoFactorCode: null,
-        twoFactorExpiry: null,
-      },
-    })
-
-    payload.logger.info(`[2FA] User ${userId} successfully verified`)
-    return { success: true, message: 'Account verified successfully!' }
-  } catch (error) {
-    payload.logger.error(`[2FA] Verification error for user ${userId}:`, error)
-    return { success: false, message: 'An error occurred during verification' }
   }
 }

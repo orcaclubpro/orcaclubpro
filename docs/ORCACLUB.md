@@ -1,6 +1,8 @@
 # ORCACLUB — Platform Reference
 
-Technical Operations Development Studio. Full-stack business platform built on Payload CMS 3 + Next.js 15 + MongoDB Atlas.
+Technical Operations Development Studio. Full-stack business platform built on Payload CMS 3.94 + Next.js 16 + MongoDB Atlas.
+
+> The repo `CLAUDE.md` is the authoritative, current reference (collections, access matrix, security helpers, MCP). This document is the long-form overview; where they differ, trust `CLAUDE.md`. Route tables here were refreshed 2026-11-27.
 
 ---
 
@@ -43,8 +45,9 @@ The CMS and Next.js share the same process — Payload is embedded, not a separa
 | Layer | Technology | Version |
 |-------|-----------|---------|
 | Runtime | Bun | 1.2.15 |
-| Framework | Next.js | 15.3 |
-| CMS | Payload | 3.44.0 |
+| Framework | Next.js (Turbopack build; `src/proxy.ts`) | 16.4.6 |
+| CMS | Payload | 3.94.2 |
+| UI runtime | React | 19.2.9 |
 | Database | MongoDB Atlas (via mongoose adapter) | — |
 | Language | TypeScript | 5.9 |
 | Styling | Tailwind CSS v4 | 4.1 |
@@ -52,11 +55,10 @@ The CMS and Next.js share the same process — Payload is embedded, not a separa
 | Rich Text | Lexical editor | — |
 | Email | Nodemailer (Gmail SMTP) | — |
 | Payments | Stripe | 20.1 |
-| E-commerce | Shopify Admin API | — |
 | Calendar | Google Calendar (service account) | — |
-| Animations | Framer Motion | 12.23 |
-| Charts | Recharts | 2.15 |
-| Forms | React Hook Form + Zod | — |
+| Animations | Motion (framer-motion) | 12 |
+| Validation | Zod | 4 |
+| Lint | ESLint 9 flat config + eslint-config-next 16 (`bun run lint` = `eslint .`) | — |
 
 **Package manager:** Always use `bun`. Never npm/yarn/pnpm.
 
@@ -68,37 +70,35 @@ The CMS and Next.js share the same process — Payload is embedded, not a separa
 src/
 ├── app/
 │   ├── (frontend)/              # Public website
-│   │   ├── about/
-│   │   ├── contact/
-│   │   ├── packages/            # launch, scale, enterprise tier pages
-│   │   ├── services/            # MOFU service pages (15+)
-│   │   ├── solutions/           # TOFU problem-solution pages
-│   │   ├── sonar/               # Blog (listing, posts, categories)
-│   │   ├── portfolio/
-│   │   ├── login/
-│   │   ├── forgot-password/
-│   │   ├── reset-password/
+│   │   ├── websites/            # payload-cms, shopify (service offer), custom-commerce
+│   │   ├── get-found/           # seo, aeo, ai-search, ai-integration, local-visibility, google-ads, meta-ads, growth, audit
+│   │   ├── care/ pricing/ industries/professional-services/ about/ contact/
+│   │   ├── c/[slug]/            # Public project timelines (only timeline URL; old URLs 308 here)
+│   │   ├── oauth/authorize/     # MCP OAuth consent
+│   │   ├── login/ forgot-password/ reset-password/ setup-account/
+│   │   ├── privacy/ terms/ accessibility/
 │   │   └── layout.tsx
+│   ├── (sonar)/sonar/           # Blog: listing, [channel], [channel]/[slug]
 │   ├── (payload)/               # Payload CMS admin
 │   │   ├── admin/[[...segments]]/
 │   │   ├── api/[...slug]/route.ts
 │   │   ├── graphql/route.ts
 │   │   └── layout.tsx
-│   ├── (spaces)/                # Client portal
+│   ├── (spaces)/                # Client portal (route-per-tab, see CLAUDE.md)
 │   │   └── u/[username]/
 │   │       ├── page.tsx         # Dashboard home
-│   │       ├── clients/
-│   │       ├── orders/
-│   │       ├── projects/[project]/
-│   │       └── tasks/
+│   │       ├── projects/ clients/ tasks/ files/ timelines/ packages/ analytics/   # staff tabs
+│   │       ├── invoices/ accounts/                                               # client tabs (orders/ → invoices/)
+│   │       ├── clients/[client]/ projects/[project]/                             # detail routes
+│   │       └── error.tsx not-found.tsx [...missing]/
 │   └── api/                     # REST API endpoints
-│       ├── auth/                # 2FA + password reset
-│       ├── booking/             # Calendar booking
-│       ├── contact/             # Contact form
-│       ├── invoices/            # Invoice sending
-│       ├── projects/            # Project/task/sprint APIs
-│       ├── stripe/              # Webhooks + payment links
-│       └── users/               # User APIs
+│       ├── auth/                # login code, password reset, passkeys, unlock, complete-setup
+│       ├── booking/ contact/    # Lead capture
+│       ├── invoices/ orders/ stripe/   # invoice send, fulfill, pulse, payment links
+│       ├── packages/ retainers/ timelines/   # PDF routes
+│       ├── projects/ users/     # staff GET routes, theme
+│       ├── mcp/ oauth/ ops-views/      # MCP server + OAuth + Carbonara mirror
+│       └── health/
 ├── components/
 │   ├── ui/                      # shadcn/ui primitives
 │   ├── layout/                  # Header, footer, nav
@@ -113,7 +113,9 @@ src/
 │   │   ├── hooks/               # Lifecycle hooks
 │   │   ├── access/index.ts      # Shared access control functions
 │   │   └── utils/               # loginTwoFactor, passwordReset, emails
-│   ├── shopify/                 # admin-client, customers, products, draft-orders
+│   ├── auth/                    # staffScope.ts, safeRedirect.ts
+│   ├── vault/session.ts         # signed vault unlock cookie
+│   ├── timeline-access.ts       # resolveTimelineForViewer()
 │   ├── stripe.ts
 │   ├── google-calendar.ts
 │   └── email/templates/
@@ -121,7 +123,7 @@ src/
 ├── actions/                     # Next.js Server Actions
 ├── types/
 │   └── payload-types.ts         # Auto-generated — never edit by hand
-└── middleware.ts
+└── proxy.ts                     # Next 16 request proxy (was middleware.ts)
 ```
 
 ---
@@ -135,7 +137,7 @@ src/
 | Collection | Slug | Description |
 |-----------|------|-------------|
 | **Users** | `users` | Admin/staff/client authentication. Roles: `admin`, `user`, `client`. 2FA fields present. |
-| **ClientAccounts** | `client-accounts` | Central client record. Holds Stripe customer ID, Shopify customer ID, account balance, linked orders and projects. |
+| **ClientAccounts** | `client-accounts` | Central client record. Holds Stripe customer ID, account balance, `assignedTo` staff (legacy `shopifyCustomerId` kept, never written), linked orders and projects. |
 | **Orders** | `orders` | Financial records with line items. Status: `pending → paid → cancelled/voided`. Triggers balance recalculation on every change. |
 | **Projects** | `projects` | Project management. Linked to client account and assigned team members. Has milestones, budget, dates. |
 | **Tasks** | `tasks` | Individual work items. Status, priority, sprint assignment, time tracking (estimated vs actual hours). |
@@ -217,7 +219,6 @@ All hooks in `src/lib/payload/hooks/`.
 | `beforeLogin.ts` | Users `beforeLogin` | Currently passes all authenticated users through. 2FA bypass is intentional — see note below. |
 | `createClientAccount.ts` | Users `afterChange` | Auto-creates a ClientAccount when a user with `role: 'client'` is created. |
 | `createStripeCustomer.ts` | ClientAccounts `beforeChange` | Finds or creates a Stripe customer. Non-blocking — logs error, doesn't fail account creation. |
-| `createShopifyCustomer.ts` | ClientAccounts `beforeChange` | Finds or creates a Shopify customer via GraphQL. Non-blocking. |
 | `syncUserToClientAccount.ts` | Users `afterChange` | Keeps ClientAccount email/name in sync when User record changes. |
 | `syncClientAccountToUser.ts` | ClientAccounts `afterChange` | Keeps User email/name in sync when ClientAccount changes. |
 | `sendTwoFactorEmail.ts` | Users `afterChange` | Sends 2FA setup email. Part of dormant 2FA system. |
@@ -288,16 +289,9 @@ Singleton client. API version: `2025-12-15.clover`.
 
 **Creating invoices:** done via the order creation workflow in the admin panel, which calls Stripe's invoice API and stores `stripeInvoiceId` on the Order.
 
-### Shopify — `src/lib/shopify/`
+### Shopify — removed (2026-11-27)
 
-| File | Purpose |
-|------|---------|
-| `admin-client.ts` | OAuth token caching + GraphQL request wrapper |
-| `customers.ts` | Create/find customer by email. Returns `{ success, customerId, isDuplicate? }` |
-| `products.ts` | Query products by title |
-| `draft-orders.ts` | Create draft orders, add line items, generate invoice links |
-
-Token is cached in memory with auto-refresh before expiry.
+The Shopify customer sync (contact/booking forms and the old ClientAccounts hook) and `src/lib/shopify/` were removed. The `shopifyCustomerId` fields on ClientAccounts and Leads remain for historical values only. `/websites/shopify` is a service page we sell, unrelated to the integration.
 
 ### Google Calendar — `src/lib/google-calendar.ts`
 
@@ -322,37 +316,69 @@ Key templates: `contactConfirmation`, `contactAdminNotification`, invoice email,
 
 | Route | Method | Purpose |
 |-------|--------|---------|
-| `/api/auth/request-login-code` | POST | Generate and email a login code |
+| `/api/auth/request-login-code` | POST | Generate and email a login code (CustomLogin) |
 | `/api/auth/verify-login-code` | POST | Verify code, create Payload session |
 | `/api/auth/forgot-password` | POST | Send password reset email |
 | `/api/auth/reset-password` | POST | Reset password with token |
-| `/api/resend-2fa` | POST | Resend 2FA code |
-| `/api/verify-2fa` | POST | Verify 2FA code |
+| `/api/auth/complete-setup` | POST | Finish account setup |
+| `/api/auth/passkey/*` | POST/GET | WebAuthn: `register-options`, `verify-register`, `authenticate-options`, `verify-authenticate`, `credentials` |
+| `/api/auth/request-unlock`, `/api/auth/unlock-account` | POST | Locked-account recovery |
+| `/api/oauth/register`, `/api/oauth/token` | POST | MCP OAuth (consent UI `/oauth/authorize`, discovery `/.well-known/oauth-*`) |
+
+`/api/verify-2fa` and `/api/resend-2fa` were deleted on 2026-11-27 (no callers).
 
 ### Business Logic
 
 | Route | Method | Purpose |
 |-------|--------|---------|
-| `/api/contact` | POST | Save Lead → Shopify customer → confirmation emails |
+| `/api/contact` | POST | Save Lead → confirmation + admin emails |
 | `/api/booking` | POST | Create Lead + Google Calendar event |
 | `/api/booking/available-slots` | GET | Return available time slots for a given date |
-| `/api/invoices/send` | POST | Send invoice email for an Order |
+| `/api/invoices/send` | POST | Send invoice email for an Order (staff, assignment-scoped) |
+| `/api/orders/[id]/fulfill` | POST | Fulfill an order (staff, assignment-scoped) |
+| `/api/orders/pulse` | GET | Orders fingerprint the dashboard polls to refresh stale tabs |
+| `/api/users/theme` | POST | Save dashboard theme preference |
 | `/api/health` | GET | Health check |
 
 ### Stripe
 
 | Route | Method | Purpose |
 |-------|--------|---------|
-| `/api/stripe/webhooks` | POST | Handle `invoice.paid`, `invoice.payment_failed`, `invoice.voided` |
+| `/api/stripe/webhooks` | POST | Mounted by `stripePlugin` (Payload), not an app route: `invoice.paid`, `invoice.payment_failed`, `invoice.voided`, `invoice.marked_uncollectible` |
 | `/api/stripe/payment-links` | POST | Create a Stripe payment link for an Order |
 
-### Project Management
+### Documents (PDF)
 
 | Route | Method | Purpose |
 |-------|--------|---------|
-| `/api/projects/[project]/tasks` | GET, POST | List or create tasks for a project |
-| `/api/projects/[project]/sprints` | GET, POST | List or create sprints for a project |
+| `/api/timelines/[slug]/pdf` | GET | Timeline PDF, same access-code gate as `/c/[slug]` |
+| `/api/packages/[id]/document/pdf` | POST | Proposal / invoice / SOW preview |
+| `/api/packages/[id]/recap/pdf` | POST | Package recap |
+| `/api/packages/[id]/worklog/pdf` | GET | Package work-log sheet |
+| `/api/retainers/[id]/pdf` | GET | Retainer statement |
+| `/api/retainers/[id]/proposal/pdf` | GET | Retainer proposal |
+| `/api/retainers/[id]/recap/pdf`, `/api/retainers/[id]/scope-recap/pdf` | POST | Cycle recap, scope recap |
+
+### Project Management (staff, GET only)
+
+| Route | Method | Purpose |
+|-------|--------|---------|
+| `/api/projects/[project]/tasks` | GET | List tasks for a project |
+| `/api/projects/[project]/sprints` | GET | List sprints for a project |
 | `/api/users/[username]/projects` | GET | List projects for a user |
+
+### Agents
+
+| Route | Method | Purpose |
+|-------|--------|---------|
+| `/api/mcp` | POST | MCP server (staff only; OAuth Bearer or API key) |
+| `/api/ops-views` | POST | Carbonara view mirror publisher (secret header + staff auth) |
+
+### Public pages that gate data
+
+| Route | Purpose |
+|-------|---------|
+| `/c/[slug]` | Project timeline; optional access code (server action, rate-limited). `/timelines/[slug]` and `/orcaclub/projects/[slug]` 308 here |
 
 **Note:** Many of these routes can be replaced with direct Payload Local API calls in Server Components. Only use API routes when you need client-side fetching or external access.
 
@@ -386,7 +412,7 @@ bun run payload generate:importmap
 
 Route group: `app/(spaces)/u/[username]/`
 
-Protected by middleware — requires authenticated user with matching username.
+Protected in the route-group layout (`getSessionUser()`), not the proxy — requires an authenticated user with matching username. Detail routes add cached gates in layout + page.
 
 | Route | Purpose |
 |-------|---------|
@@ -412,16 +438,15 @@ Visualization utilities: `ProgressRing`, `Sparkline`, `MiniBar`, `ActivityTimeli
 Contact form submit
   → POST /api/contact
   → Create Lead (status: 'new')                    ← never skipped
-  → Create Shopify customer                         ← non-blocking
   → Send confirmation email to lead                 ← non-blocking
   → Send notification email to admin                ← non-blocking
 
 Admin reviews Lead in CMS
   → Clicks "Convert to Client" button
-  → POST /api/leads/[id]/convert
+  → POST /api/client-accounts (Payload REST)
   → Create ClientAccount
   → Create User (role: 'client')
-  → Hooks: createStripeCustomer, createShopifyCustomer, syncUserToClientAccount
+  → Hooks: createStripeCustomer, syncUserToClientAccount
 ```
 
 ### Order → Invoice → Payment
@@ -568,10 +593,6 @@ STRIPE_SECRET_KEY=sk_live_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_...
 
-# Shopify
-SHOPIFY_STORE=your-store.myshopify.com
-SHOPIFY_ACCESS_TOKEN=
-
 # Google Calendar
 GOOGLE_SERVICE_ACCOUNT_KEY=        # Full JSON string of service account credentials
 GOOGLE_CALENDAR_ID=primary
@@ -595,7 +616,6 @@ NEXT_PUBLIC_SERVER_URL=https://orcaclub.pro
 | MongoDB write conflicts | The balance hook has retry logic — don't remove it |
 | Stripe webhook fired twice | `WebhookEvents` collection handles idempotency — always check it |
 | Google Calendar missing credentials | Lazy init returns null gracefully — check env var is valid JSON |
-| Shopify duplicate customer | `createCustomerSafely()` detects duplicates via email lookup first |
 | 2FA is disabled | `beforeLogin.ts` currently passes all through — don't confuse with a bug |
 | Client sees other client's data | Missing `overrideAccess: false` in `(spaces)/` queries |
 | `bun` vs `npm` | Always use `bun`. Scripts are tuned for Bun's module resolution. |

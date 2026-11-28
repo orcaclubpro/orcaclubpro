@@ -8,7 +8,7 @@ const ClientAccounts: CollectionConfig = {
   slug: 'client-accounts',
   admin: {
     useAsTitle: 'name',
-    defaultColumns: ['name', 'email', 'shopifyCustomerId', 'stripeCustomerId', 'accountBalance', 'totalOrders', 'createdAt'],
+    defaultColumns: ['name', 'email', 'stripeCustomerId', 'accountBalance', 'totalOrders', 'createdAt'],
     group: 'Clients',
   },
   hooks: {
@@ -26,10 +26,14 @@ const ClientAccounts: CollectionConfig = {
       // Admins can read all
       if (user.role === 'admin') return true
 
-      // Client users can only read their own account
-      if (user.role === 'client' && user.clientAccount) {
+      // Client users can only read their own account — and a client with no
+      // linked account gets nothing (it used to fall through to "all").
+      if (user.role === 'client') {
+        const own = user.clientAccount
+        const ownId = typeof own === 'object' && own !== null ? (own as { id?: string }).id : own
+        if (!ownId) return false
         return {
-          id: { equals: user.clientAccount },
+          id: { equals: ownId },
         }
       }
 
@@ -49,10 +53,14 @@ const ClientAccounts: CollectionConfig = {
       // Admins can update all
       if (user.role === 'admin') return true
 
-      // Client users can only update their own account
-      if (user.role === 'client' && user.clientAccount) {
+      // Client users can only update their own account — and a client with no
+      // linked account gets nothing (it used to fall through to "all").
+      if (user.role === 'client') {
+        const own = user.clientAccount
+        const ownId = typeof own === 'object' && own !== null ? (own as { id?: string }).id : own
+        if (!ownId) return false
         return {
-          id: { equals: user.clientAccount },
+          id: { equals: ownId },
         }
       }
 
@@ -137,15 +145,17 @@ const ClientAccounts: CollectionConfig = {
               ],
             },
 
-            // SHOPIFY INTEGRATION
+            // LEGACY: Shopify integration removed (Nov 2026). Field kept so existing
+            // values and the unique index stay as they are; nothing writes it anymore.
             {
               name: 'shopifyCustomerId',
               type: 'text',
               unique: true,
               index: true,
               admin: {
-                description: 'Shopify customer GID (e.g., gid://shopify/Customer/123)',
+                description: 'Legacy Shopify customer GID. The Shopify integration was removed; no longer written.',
                 position: 'sidebar',
+                readOnly: true,
               },
             },
 
@@ -209,9 +219,14 @@ const ClientAccounts: CollectionConfig = {
               },
               hooks: {
                 beforeValidate: [
-                  async ({ value, req }) => {
-                    // If no value provided, find chance@orcaclub.pro
+                  async ({ value, req, operation }) => {
                     if (!value || (Array.isArray(value) && value.length === 0)) {
+                      // A `user`-role staff member creating a client is assigned to it,
+                      // so staff scoping doesn't hide their own new client from them.
+                      if (operation === 'create' && req.user?.role === 'user' && req.user.id) {
+                        return [req.user.id]
+                      }
+                      // Otherwise (admins, system creates) default to chance@orcaclub.pro
                       const defaultUser = await req.payload.find({
                         collection: 'users',
                         where: { email: { equals: 'chance@orcaclub.pro' } },

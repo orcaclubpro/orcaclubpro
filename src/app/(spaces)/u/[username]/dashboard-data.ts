@@ -10,9 +10,11 @@ import {
 import type { ClientOption } from '@/components/dashboard/CreateProjectModal'
 import type { ActivityEvent } from '@/components/dashboard/ActivityFeed'
 import { getPreviewClientId } from '@/app/(spaces)/preview'
+import { getViewContext } from '@/app/(spaces)/view-context'
 import { sortByOrderDate } from '@/lib/dashboard/order-date'
 import type { PortfolioRow } from '@/lib/dashboard/analytics'
 import { getRetainerPortfolio } from '@/actions/retainers'
+import { assignedAccountIds } from '@/lib/auth/staffScope'
 
 // The authenticated user, exactly as the layout resolves it (non-null).
 type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>
@@ -117,21 +119,52 @@ const findActiveRetainers = (payload: Payload, user: CurrentUser, accountIds: an
         },
       }).catch(() => ({ docs: [] as any[] }))
 
-const findAllPackages = (payload: Payload) =>
-  payload.find({
+// Packages the staff member may see: admins everything; a `user` sees templates,
+// packages attached to no client, and packages on accounts they're assigned to
+// (the same rule the print page applies).
+const findAllPackages = async (payload: Payload, user: CurrentUser) => {
+  const ids = await assignedAccountIds(payload, user)
+  const where =
+    ids === 'all'
+      ? undefined
+      : {
+          or: [
+            { type: { equals: 'template' } },
+            { clientAccount: { exists: false } },
+            ...(ids.length > 0 ? [{ clientAccount: { in: ids } }] : []),
+          ],
+        }
+  return payload.find({
     collection: 'packages',
+    ...(where ? { where: where as any } : {}),
     depth: 1,
     sort: '-createdAt',
     limit: 200,
   }).catch(() => ({ docs: [] as any[] }))
+}
 
-const findAllFiles = (payload: Payload) =>
-  payload.find({
+// Files the staff member may see: admins everything; a `user` sees files on
+// accounts they're assigned to or on projects they're assigned to (the
+// collection's own read rule is project membership).
+const findAllFiles = async (payload: Payload, user: CurrentUser) => {
+  const ids = await assignedAccountIds(payload, user)
+  const where =
+    ids === 'all'
+      ? undefined
+      : {
+          or: [
+            { 'project.assignedTo': { contains: user.id } },
+            ...(ids.length > 0 ? [{ clientAccount: { in: ids } }] : []),
+          ],
+        }
+  return payload.find({
     collection: 'files',
+    ...(where ? { where: where as any } : {}),
     depth: 1,
     sort: '-createdAt',
     limit: 200,
   }).catch(() => ({ docs: [] as any[] }))
+}
 
 const findProjectSprints = (payload: Payload, projectIds: any[], limit: number) =>
   projectIds.length > 0
@@ -180,7 +213,7 @@ export async function loadStaffHome(payload: Payload, user: CurrentUser): Promis
       findStaffClientAccounts(payload, user),
       findStaffProjects(payload, user),
       findStaffTasks(payload, user),
-      findAllPackages(payload),
+      findAllPackages(payload, user),
       payload.find({
         collection: 'tasks',
         where: user.role === 'admin'
@@ -295,8 +328,8 @@ export async function loadStaffTasksTab(payload: Payload, user: CurrentUser): Pr
 
 // ── Staff: packages tab ───────────────────────────────────────────────────────
 
-export async function loadStaffPackagesTab(payload: Payload): Promise<{ allPackages: any[] }> {
-  const { docs: allPackages } = await findAllPackages(payload)
+export async function loadStaffPackagesTab(payload: Payload, user: CurrentUser): Promise<{ allPackages: any[] }> {
+  const { docs: allPackages } = await findAllPackages(payload, user)
   return { allPackages }
 }
 
@@ -311,7 +344,7 @@ export interface StaffFilesData {
 
 export async function loadStaffFilesTab(payload: Payload, user: CurrentUser): Promise<StaffFilesData> {
   const [{ docs: allFiles }, { docs: allProjects }, { docs: clientAccounts }] = await Promise.all([
-    findAllFiles(payload),
+    findAllFiles(payload, user),
     findStaffProjects(payload, user),
     findStaffClientAccounts(payload, user),
   ])
@@ -340,11 +373,9 @@ export async function loadStaffFilesTab(payload: Payload, user: CurrentUser): Pr
 //
 // TWO DELIBERATE DIFFERENCES FROM `loadStaffHome`, both correctness fixes:
 //
-//   1. Packages are scoped to the visible accounts. `findAllPackages` takes no
-//      user and has no `where`, so on the home tab a non-admin's "Outstanding"
-//      mixes their own unpaid invoices with payment schedules belonging to
-//      every client in the system. Half the figure was scoped and half was not.
-//      Here both halves are.
+//   1. Packages are proposals only, scoped to the visible accounts.
+//      `findAllPackages` (home) is now scoped for a `user` too, but it also
+//      returns templates and client-less packages, which are not a debt.
 //   2. Admin orders are not run through `filterOrdersToAccounts`. That helper
 //      exists to scope non-admins, but the home tab applies it to admins too —
 //      and its input is a 100-row account query, so an admin with more than 100
@@ -583,6 +614,9 @@ export const resolveActiveClientAccount = cache(
   async (payload: Payload, user: CurrentUser): Promise<any | null> => {
     const previewId = await getPreviewClientId(user)
     if (previewId) {
+      // A `user` previewing an account they aren't assigned to gets nothing.
+      const { activeAccountId } = await getViewContext(user)
+      if (activeAccountId !== previewId) return null
       try {
         return await payload.findByID({ collection: 'client-accounts', id: previewId, depth: 1 })
       } catch {
@@ -594,6 +628,11 @@ export const resolveActiveClientAccount = cache(
 )
 
 // ── Shared client queries ─────────────────────────────────────────────────────
+// Everything below renders in the CLIENT experience (real clients and staff
+// previewing), so each query selects exactly what the client views read. A bare
+// depth-1 find used to ship staff-internal data to the browser: populated
+// assignee user docs, retainer/package refs, invoice `sentBy`, Stripe ids,
+// project budgets, and proposals' internal fields.
 
 const findClientProjects = (payload: Payload, clientAccountId: any) =>
   payload.find({
@@ -602,29 +641,102 @@ const findClientProjects = (payload: Payload, clientAccountId: any) =>
     depth: 1,
     sort: '-updatedAt',
     limit: 50,
+    select: {
+      name: true,
+      status: true,
+      description: true,
+      client: true,
+      startDate: true,
+      projectedEndDate: true,
+      milestones: true,
+      updatedAt: true,
+    },
+    populate: {
+      'client-accounts': { name: true },
+    },
   })
 
 const findClientOrders = (payload: Payload, clientAccountId: any) =>
   payload.find({
     collection: 'orders',
     where: { clientAccount: { equals: clientAccountId } },
-    depth: 1,
+    depth: 0,
     sort: '-createdAt',
     limit: 100,
+    select: {
+      orderNumber: true,
+      status: true,
+      amount: true,
+      createdAt: true,
+      issuedAt: true,
+      dueDate: true,
+      clientAccount: true,
+      invoiceType: true,
+      stripeInvoiceUrl: true,
+      lineItems: {
+        title: true,
+        description: true,
+        quantity: true,
+        price: true,
+        isRecurring: true,
+        recurringInterval: true,
+      },
+    },
   }).then((r) => ({ ...r, docs: sortByOrderDate(r.docs as any[]) }))
+
+/**
+ * Proposals a client may see. Archived ones are hidden. Drafts are still shown
+ * for now (decision D-1, 2026-11-27): most proposals that were really sent are
+ * still `draft`, because sending never promoted them until A2.6. Hide drafts
+ * once QA confirms no in-flight proposal would vanish.
+ */
+const CLIENT_PROPOSAL_WHERE = (clientAccountId: any) => ({
+  and: [
+    { clientAccount: { equals: clientAccountId } } as any,
+    { type: { equals: 'proposal' } } as any,
+    { status: { not_in: ['archived'] } } as any,
+  ],
+})
 
 const findClientProposalPackages = (payload: Payload, clientAccountId: any) =>
   payload.find({
     collection: 'packages',
-    where: {
-      and: [
-        { clientAccount: { equals: clientAccountId } } as any,
-        { type: { equals: 'proposal' } } as any,
-      ],
-    },
+    where: CLIENT_PROPOSAL_WHERE(clientAccountId),
     depth: 0,
     sort: '-createdAt',
     limit: 20,
+    select: {
+      name: true,
+      description: true,
+      coverMessage: true,
+      notes: true,
+      status: true,
+      type: true,
+      clientAccount: true,
+      projectRef: true,
+      requestedItems: true,
+      createdAt: true,
+      paymentSchedule: {
+        label: true,
+        entryType: true,
+        amount: true,
+        dueDate: true,
+        orderId: true,
+      },
+      lineItems: {
+        name: true,
+        description: true,
+        billingType: true,
+        hours: true,
+        price: true,
+        adjustedPrice: true,
+        quantity: true,
+        isRecurring: true,
+        recurringInterval: true,
+        contractTermMonths: true,
+        isAddOn: true,
+      },
+    },
   }).catch(() => ({ docs: [] as any[] }))
 
 // ── Client: home ──────────────────────────────────────────────────────────────
@@ -705,12 +817,16 @@ export async function loadClientPackagesTab(payload: Payload, clientAccount: any
 // ── Client: accounts (credentials) tab ────────────────────────────────────────
 
 export async function loadClientCredentials(payload: Payload, clientAccount: any): Promise<{ clientCredentials: any[] }> {
+  // Metadata only — usernames, passwords and secrets are fetched by the tab
+  // through getVaultSecrets() once the vault is unlocked (signed session).
   const { docs: clientCredentials } = await payload.find({
     collection: 'credentials',
     where: { 'project.client': { equals: clientAccount.id } },
     depth: 1,
     sort: 'title',
     limit: 200,
+    select: { title: true, website: true, project: true, createdAt: true, updatedAt: true },
+    populate: { projects: { name: true } },
   }).catch(() => ({ docs: [] as any[] }))
   return { clientCredentials }
 }
@@ -722,12 +838,8 @@ export async function countClientProposalPackages(payload: Payload, user: Curren
   if (!clientAccount) return 0
   const { totalDocs } = await payload.find({
     collection: 'packages',
-    where: {
-      and: [
-        { clientAccount: { equals: clientAccount.id } } as any,
-        { type: { equals: 'proposal' } } as any,
-      ],
-    },
+    where: CLIENT_PROPOSAL_WHERE(clientAccount.id),
+    depth: 0,
     limit: 1,
   }).catch(() => ({ totalDocs: 0 }))
   return totalDocs

@@ -2,13 +2,14 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  Loader2, Clock, Plus, Trash2, ChevronLeft, ChevronRight, Pencil,
+  Loader2, Clock, Plus, ChevronLeft, ChevronRight, Pencil,
   CalendarClock, PowerOff, FileDown, Check, X, ArrowRight, CalendarPlus, FileText,
   CircleCheck, Circle, Search, Building2, CornerDownLeft, AlertTriangle, Activity, Flame, Send,
   RotateCcw, ClipboardList, Rocket, DollarSign, Lightbulb, Mail, FileSignature,
   BookOpen,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ConfirmDeleteButton } from '@/components/dashboard/ConfirmDeleteButton'
 import { isTypingTarget } from '@/lib/keyboard'
 import { RetainerRecapModal } from './RetainerRecapModal'
 import { ScopeRecapModal } from './ScopeRecapModal'
@@ -1642,12 +1643,10 @@ export function RetainerTab({ clientId, active }: RetainerTabProps) {
                           <span className="text-xs tabular-nums text-[var(--space-text-muted)] shrink-0 w-12 text-right">
                             {d.hours ? `${fmtHrs(d.hours)}h` : '—'}
                           </span>
-                          <button onClick={() => openEditor(d)} title="Edit" className="size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-[var(--space-text-primary)] opacity-0 group-hover:opacity-100 transition-all shrink-0">
+                          <button onClick={() => openEditor(d)} title="Edit" className="size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-[var(--space-text-primary)] opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-all shrink-0">
                             <Pencil className="size-3" />
                           </button>
-                          <button onClick={() => handleDelete(d.id)} disabled={deletingId === d.id} title="Remove" className="size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all shrink-0">
-                            {deletingId === d.id ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
-                          </button>
+                          <ConfirmDeleteButton onConfirm={() => handleDelete(d.id)} busy={deletingId === d.id} title="Remove" size="sm" hoverReveal />
                         </div>
                       ),
                     )}
@@ -1705,12 +1704,10 @@ export function RetainerTab({ clientId, active }: RetainerTabProps) {
                             {l.description || CATEGORY_LABEL[(l.category ?? 'work') as TimeEntryCategory]}
                           </span>
                           <span className="text-xs font-semibold tabular-nums text-[var(--space-text-primary)] shrink-0 w-12 text-right">{fmtHrs(l.hours)}h</span>
-                          <button onClick={() => openEditor(l)} title="Edit" className="size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-[var(--space-text-primary)] opacity-0 group-hover:opacity-100 transition-all shrink-0">
+                          <button onClick={() => openEditor(l)} title="Edit" className="size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-[var(--space-text-primary)] opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-all shrink-0">
                             <Pencil className="size-3" />
                           </button>
-                          <button onClick={() => handleDelete(l.id)} disabled={deletingId === l.id} title="Remove" className="size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all shrink-0">
-                            {deletingId === l.id ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
-                          </button>
+                          <ConfirmDeleteButton onConfirm={() => handleDelete(l.id)} busy={deletingId === l.id} title="Remove" size="sm" hoverReveal />
                         </div>
                       ),
                     )}
@@ -2386,9 +2383,7 @@ export function RetainerTab({ clientId, active }: RetainerTabProps) {
                           <button onClick={() => openEditor(e, true)} className="shrink-0 flex items-center gap-1 px-2 py-1 text-[0.6875rem] font-semibold rounded-md text-[var(--space-accent)] hover:bg-[var(--space-bg-card)] transition-colors" title="Log hours for this item">
                             Log hours <ArrowRight className="size-3" />
                           </button>
-                          <button onClick={() => handleDelete(e.id)} disabled={deletingId === e.id} className="shrink-0 size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-red-400 hover:bg-[var(--space-bg-card)] transition-colors disabled:opacity-50">
-                            {deletingId === e.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                          </button>
+                          <ConfirmDeleteButton onConfirm={() => handleDelete(e.id)} busy={deletingId === e.id} title="Delete entry" />
                         </div>
                       ))}
                     </div>
@@ -2462,9 +2457,7 @@ export function RetainerTab({ clientId, active }: RetainerTabProps) {
                             <button onClick={() => openEditor(e)} className="shrink-0 size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-[var(--space-text-primary)] hover:bg-[var(--space-bg-card)] transition-colors" title="Edit entry">
                               <Pencil className="size-3.5" />
                             </button>
-                            <button onClick={() => handleDelete(e.id)} disabled={deletingId === e.id} className="shrink-0 size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-red-400 hover:bg-[var(--space-bg-card)] transition-colors disabled:opacity-50">
-                              {deletingId === e.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                            </button>
+                            <ConfirmDeleteButton onConfirm={() => handleDelete(e.id)} busy={deletingId === e.id} title="Delete entry" />
                           </div>
                         ))}
                       </div>

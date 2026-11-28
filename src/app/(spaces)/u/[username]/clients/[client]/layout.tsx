@@ -2,7 +2,8 @@ import { redirect, notFound } from 'next/navigation'
 import { getSessionUser } from '@/app/(spaces)/session'
 import { getPayload } from 'payload'
 import config from '@payload-config'
-import { getClientAccountDetail } from './detail-data'
+import { resolveClientDetailAccess } from './detail-data'
+import { accountScopeWhere } from '@/lib/auth/staffScope'
 import { AlertCircle } from 'lucide-react'
 import { CollapsibleSidebar } from '@/components/dashboard/CollapsibleSidebar'
 import { ClientSidebar, ClientSidebarContent, ClientSidebarRail } from '@/components/dashboard/ClientSidebar'
@@ -21,33 +22,29 @@ export default async function ClientDetailLayout({
 
   const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
-  if (user.role === 'client') redirect(`/u/${username}`)
+  // Preview-aware: real clients AND staff in "view as client" leave staff routes.
+  // Shared (cached) gate with the page and package-detail page.
+  const access = await resolveClientDetailAccess(user, clientId)
+  if (access.decision === 'not-staff') redirect(`/u/${username}`)
+  if (access.decision === 'not-found') notFound()
+  if (access.decision === 'denied') {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="max-w-md w-full rounded-xl border border-red-400/20 bg-[var(--space-bg-card)] p-8 text-center">
+          <div className="inline-flex p-5 rounded-xl bg-red-400/10 border border-red-400/20 mb-6">
+            <AlertCircle className="size-10 text-red-400" />
+          </div>
+          <h2 className="text-xl font-semibold text-[var(--space-text-primary)] mb-2">Access Denied</h2>
+          <p className="text-[var(--space-text-secondary)] text-sm">
+            You do not have permission to view this client account.
+          </p>
+        </div>
+      </div>
+    )
+  }
+  const clientAccount = access.account as ClientAccount
 
   const payload = await getPayload({ config })
-
-  const clientAccount: ClientAccount | null = await getClientAccountDetail(clientId)
-  if (!clientAccount) notFound()
-
-  if (user.role !== 'admin') {
-    const assignedIds = Array.isArray(clientAccount.assignedTo)
-      ? clientAccount.assignedTo.map((u) => (typeof u === 'string' ? u : u.id))
-      : []
-    if (!assignedIds.includes(user.id)) {
-      return (
-        <div className="min-h-screen flex items-center justify-center p-4">
-          <div className="max-w-md w-full rounded-xl border border-red-400/20 bg-[var(--space-bg-card)] p-8 text-center">
-            <div className="inline-flex p-5 rounded-xl bg-red-400/10 border border-red-400/20 mb-6">
-              <AlertCircle className="size-10 text-red-400" />
-            </div>
-            <h2 className="text-xl font-semibold text-[var(--space-text-primary)] mb-2">Access Denied</h2>
-            <p className="text-[var(--space-text-secondary)] text-sm">
-              You do not have permission to view this client account.
-            </p>
-          </div>
-        </div>
-      )
-    }
-  }
 
   const [{ docs: ordersLite }, { totalDocs: projectsCount }, { docs: clientUsers }, { docs: allClients }] =
     await Promise.all([
@@ -71,15 +68,17 @@ export default async function ClientDetailLayout({
         sort: 'firstName',
         limit: 50,
       }),
-      payload.find({
+      // The client switcher: a `user` sees only the accounts they're assigned to.
+      accountScopeWhere(payload, user, 'id').then((scope) => payload.find({
         collection: 'client-accounts',
+        ...(scope ? { where: scope as any } : {}),
         user,
         overrideAccess: false,
         depth: 0,
         sort: 'name',
         limit: 100,
         select: { name: true, company: true },
-      }),
+      })),
     ])
 
   const totalRevenue = ordersLite

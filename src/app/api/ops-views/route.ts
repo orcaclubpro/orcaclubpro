@@ -8,14 +8,16 @@
  *    own (audit 2026-11-24). Fails closed: unset (or < 32 chars) refuses every publish.
  * 3. `actor: "orca"` in the body.
  * The body is validated by checkPublish (view names, keys, sizes, sha256 of every text) and stored verbatim in the
- * cards database (CARDS_DATABASE_URI); each publish replaces only the views it carries. Every publish attempt that
+ * cards database (CARDS_DATABASE_URI); each publish replaces only the views it is authoritative for: the ones it
+ * carries rows for, plus any listed in an optional body `views` array (Fedora should list all four, so a view that went
+ * empty, e.g. no open cards, is swept instead of left stale). Every publish attempt that
  * passes the secret writes one `activity` row (kind `agent-write`, tool `ops_views_publish`). Off when the cards
  * database is unset (503, nothing stored). Readers use the read-only MCP tools ops_my_queue / ops_card_get /
  * ops_waiting_on_chance / ops_machine_busy; nothing else reads or writes here.
  */
 import { getCurrentUser } from '@/actions/auth'
 import { cardsEnabled, storeOpsViews } from '@/lib/cards/db'
-import { checkPublish, PUBLISH_SECRET_HEADER, publishedViews, publisherSecretOk } from '@/lib/cards/opsViews'
+import { checkPublish, PUBLISH_SECRET_HEADER, publisherSecretOk } from '@/lib/cards/opsViews'
 import { recordAgentWrite } from '@/lib/mcp/audit'
 
 export const dynamic = 'force-dynamic'
@@ -52,11 +54,11 @@ export async function POST(req: Request): Promise<Response> {
   if (!check.ok) return fail(check.error, 400)
   let stored: number
   try {
-    stored = await storeOpsViews(check.snapshots)
+    stored = await storeOpsViews(check.snapshots, check.views)
   } catch {
     return fail('cards database is unavailable; try again', 503)
   }
-  const views = publishedViews(check.snapshots)
+  const views = check.views
   await recordAgentWrite({ actor: 'orca', tool: TOOL, ok: true, targetId: `${stored} snapshots: ${views.join(', ')}` })
   return Response.json({ ok: true, stored, views })
 }

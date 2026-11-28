@@ -14,6 +14,26 @@ import { prepareInvoicePaymentConfig } from '@/lib/stripe/paymentConfigs'
 import { sendGenericInvoiceEmail } from '@/lib/payload/utils/genericInvoiceEmailTemplate'
 import { nextOrderNumber } from '@/lib/payload/utils/orderNumber'
 import { revalidatePath } from 'next/cache'
+import { assertAccountAccess, assertOrderAccess, StaffScopeError } from '@/lib/auth/staffScope'
+
+/**
+ * Staff scoping (admin any; `user` only on assigned client accounts; MCP exempt).
+ * Returns a refusal message, or null when allowed.
+ */
+async function orderScopeError(
+  payload: Awaited<ReturnType<typeof getPayload>>,
+  user: any,
+  target: { orderId: string } | { accountId: string },
+): Promise<string | null> {
+  try {
+    if ('orderId' in target) await assertOrderAccess(payload, user, target.orderId)
+    else await assertAccountAccess(payload, user, target.accountId)
+    return null
+  } catch (err) {
+    if (err instanceof StaffScopeError) return err.message
+    throw err
+  }
+}
 
 // ── Create a client-scoped order (invoice) ─────────────────────────────────────
 
@@ -180,6 +200,9 @@ export async function createClientOrder(
     }
 
     const payload = await getPayload({ config })
+
+    const scopeErr = await orderScopeError(payload, user, { accountId: input.clientAccountId })
+    if (scopeErr) return { success: false, error: scopeErr }
 
     const account = await payload
       .findByID({ collection: 'client-accounts', id: input.clientAccountId, depth: 0 })
@@ -386,6 +409,9 @@ export async function updateOrderDueDate(
 
     const payload = await getPayload({ config })
 
+    const scopeErr = await orderScopeError(payload, user, { orderId })
+    if (scopeErr) return { success: false, error: scopeErr }
+
     const order = await payload.findByID({ collection: 'orders', id: orderId, depth: 0 })
     if (!order) return { success: false, error: 'Order not found' }
 
@@ -440,6 +466,9 @@ export async function updateOrderIssuedAt(
 
     const payload = await getPayload({ config })
 
+    const scopeErr = await orderScopeError(payload, user, { orderId })
+    if (scopeErr) return { success: false, error: scopeErr }
+
     const order = await payload.findByID({ collection: 'orders', id: orderId, depth: 0 })
     if (!order) return { success: false, error: 'Order not found' }
 
@@ -492,6 +521,9 @@ export async function updateOrderLineItems(
     if (lineItems.length === 0) return { success: false, error: 'At least one line item is required' }
 
     const payload = await getPayload({ config })
+
+    const scopeErr = await orderScopeError(payload, user, { orderId })
+    if (scopeErr) return { success: false, error: scopeErr }
 
     const order = await payload.findByID({ collection: 'orders', id: orderId, depth: 0 })
     if (!order) return { success: false, error: 'Order not found' }
@@ -589,6 +621,9 @@ export async function markOrderAsPaid(
 
     const payload = await getPayload({ config })
 
+    const scopeErr = await orderScopeError(payload, user, { orderId })
+    if (scopeErr) return { success: false, error: scopeErr }
+
     const order = await payload.findByID({ collection: 'orders', id: orderId, depth: 0 })
     if (!order) return { success: false, error: 'Order not found' }
     if (order.status === 'paid') return { success: false, error: 'Order is already paid' }
@@ -630,6 +665,9 @@ export async function deleteOrder(
     if (!user || user.role !== 'admin') return { success: false, error: 'Admin access required to delete orders' }
 
     const payload = await getPayload({ config })
+
+    const scopeErr = await orderScopeError(payload, user, { orderId })
+    if (scopeErr) return { success: false, error: scopeErr }
 
     const order = await payload.findByID({ collection: 'orders', id: orderId, depth: 0 })
     if (!order) return { success: false, error: 'Order not found' }

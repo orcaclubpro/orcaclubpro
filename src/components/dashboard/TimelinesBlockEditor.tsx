@@ -876,7 +876,7 @@ export function TimelinesBlockEditor({ timeline, onClose, onSave }: Props) {
 
         {/* View */}
         <a
-          href={`/timelines/${timeline.slug}`}
+          href={`/c/${timeline.slug}`}
           target="_blank"
           rel="noopener noreferrer"
           className="size-8 rounded-xl border border-[var(--space-border-hard)] flex items-center justify-center text-[var(--space-text-secondary)] hover:text-[var(--space-text-primary)] hover:border-[#606060] transition-all"

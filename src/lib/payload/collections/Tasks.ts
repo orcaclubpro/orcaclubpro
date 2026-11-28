@@ -5,7 +5,8 @@ import { botContextField, guardBotContextWrite, stripBotContext } from '../field
 import { restoreStaffOnly, stripStaffOnly } from '../fields/staffOnlyFields'
 import { isValidActor } from '@/lib/mcp/actor'
 import { closeGateMissing, closeGateSubject } from '@/lib/tasks/structure'
-import { qaCompletionError } from '@/lib/tasks/qaGate'
+import { qaCompletionError, trackedUpdateError } from '@/lib/tasks/qaGate'
+import { isMcpRequest } from '../access/mcpMoney'
 
 /**
  * Bot-tracking fields: internal, never shown to clients (stripped from non-staff
@@ -35,6 +36,22 @@ const STAFF_ONLY = { read: staffOnlyField, create: staffOnlyField, update: staff
 /** Close gate: see src/lib/tasks/qaGate.ts (pass + qa.commit or qa.reportLink). */
 export const requireQaPassToComplete: CollectionBeforeChangeHook = ({ data, originalDoc }) => {
   const err = qaCompletionError(data, originalDoc)
+  if (err) throw new APIError(err, 400)
+  return data
+}
+
+/**
+ * MCP edits that would switch a gate off or lose items (src/lib/tasks/qaGate.ts
+ * `trackedUpdateError`): clearing a tracked task's ccqTaskId, emptying or
+ * whole-list replacing deliverables/checklist that have rows. Enforced here, not
+ * only in `updateTrackedTask`, so a Payload REST/GraphQL PATCH made with an OAuth
+ * bearer or API key (both MCP strategies, `isMcpRequest`) is refused too. Staff
+ * browser sessions (admin panel, dashboard) are unaffected. task_add_items writes
+ * with raw atomic updates and never reaches this hook.
+ */
+export const rejectMcpTrackedEdits: CollectionBeforeChangeHook = ({ data, originalDoc, operation, req }) => {
+  if (operation !== 'update' || !data || !originalDoc || !isMcpRequest(req)) return data
+  const err = trackedUpdateError(data, originalDoc)
   if (err) throw new APIError(err, 400)
   return data
 }
@@ -151,6 +168,7 @@ export const Tasks: CollectionConfig = {
     // a non-staff write.
     beforeChange: [
       restoreStaffOnly('tasks', TASK_TRACKING_FIELDS),
+      rejectMcpTrackedEdits,
       requireQaPassToComplete,
       setCompletedAtOnCompletion,
       clearClaimOnRelease,

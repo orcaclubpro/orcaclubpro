@@ -58,3 +58,63 @@ describe('DEFAULT_THEME', () => {
     expect(values.sort()).toEqual(THEME_LIST.map((t) => t.id).sort())
   })
 })
+
+// ─── Contrast (WCAG 2.x relative luminance) ──────────────────────────────────
+
+function luminance(hex: string): number {
+  let h = hex.replace('#', '')
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('')
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const v = parseInt(h.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+const isHex = (v: string) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)
+
+describe('theme text contrast', () => {
+  const TEXT = ['primary', 'secondary', 'tertiary', 'muted'] as const
+  const BACKGROUNDS = ['--space-bg-base', '--space-bg-card'] as const
+  const STATUS = ['ok', 'active', 'warn', 'hold', 'danger', 'idle'] as const
+
+  for (const theme of THEME_LIST) {
+    for (const bg of BACKGROUNDS) {
+      for (const level of TEXT) {
+        test(`${theme.id}: text-${level} is ≥ 4.5:1 on ${bg}`, () => {
+          const fg = theme.vars[`--space-text-${level}`]
+          const back = theme.vars[bg]
+          expect(isHex(fg) && isHex(back)).toBe(true)
+          expect(contrast(fg, back)).toBeGreaterThanOrEqual(4.5)
+        })
+      }
+      // Status foregrounds are used as text on the client money views.
+      for (const s of STATUS) {
+        test(`${theme.id}: status-${s} is ≥ 4.5:1 on ${bg}`, () => {
+          expect(contrast(theme.vars[`--space-status-${s}`], theme.vars[bg])).toBeGreaterThanOrEqual(4.5)
+        })
+      }
+    }
+
+    test(`${theme.id}: text ramp steps down primary → secondary → tertiary → muted`, () => {
+      const bg = theme.vars['--space-bg-base']
+      const [p, s, t, m] = TEXT.map((l) => contrast(theme.vars[`--space-text-${l}`], bg))
+      expect(p).toBeGreaterThan(s)
+      expect(s).toBeGreaterThan(t)
+      expect(t).toBeGreaterThan(m)
+    })
+
+    if (theme.mode === 'dark') {
+      test(`${theme.id}: secondary text is brighter than tertiary`, () => {
+        expect(luminance(theme.vars['--space-text-secondary'])).toBeGreaterThan(
+          luminance(theme.vars['--space-text-tertiary']),
+        )
+      })
+    }
+  }
+})

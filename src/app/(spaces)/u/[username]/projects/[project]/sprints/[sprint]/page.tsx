@@ -1,5 +1,6 @@
 import { redirect, notFound } from 'next/navigation'
-import { getCurrentUser } from '@/actions/auth'
+import { getSessionUser } from '@/app/(spaces)/session'
+import { resolveProjectAccess, TASK_POPULATE } from '../../detail-data'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { SprintDetailView } from '@/components/dashboard/SprintDetailView'
@@ -11,10 +12,17 @@ export async function generateMetadata({
 }: {
   params: Promise<{ username: string; project: string; sprint: string }>
 }) {
-  const { sprint: sprintId } = await params
+  const { project: projectId, sprint: sprintId } = await params
   try {
+    // Gated like the page: no sprint name in the title unless the viewer may open it.
+    const user = await getSessionUser()
+    if (!user || (await resolveProjectAccess(user, projectId)).decision !== 'allow') {
+      return { title: 'Sprint — ORCACLUB' }
+    }
     const payload = await getPayload({ config })
     const sprint = await payload.findByID({ collection: 'sprints', id: sprintId, depth: 0 })
+    const sprintProjectId = typeof sprint.project === 'string' ? sprint.project : (sprint.project as any)?.id
+    if (sprintProjectId !== projectId) return { title: 'Sprint — ORCACLUB' }
     return { title: `${sprint.name} — ORCACLUB`, description: sprint.goalDescription || sprint.name }
   } catch {
     return { title: 'Sprint — ORCACLUB' }
@@ -28,18 +36,19 @@ export default async function SprintDetailPage({
 }) {
   const { username, project: projectId, sprint: sprintId } = await params
 
-  const user = await getCurrentUser()
+  const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
 
-  const isClient = user.role === 'client'
+  // Same cached gate as the project layout/page — the layout alone doesn't
+  // protect this page.
+  const access = await resolveProjectAccess(user, projectId)
+  const { ctx, decision } = access
+  if (decision === 'not-found') notFound()
+  if (decision === 'not-owner') redirect(`/u/${username}`)
+  if (decision === 'not-assigned') notFound()
+  const project = access.project as Project
+  const isClient = ctx.experience === 'client'
   const payload = await getPayload({ config })
-
-  let project: Project
-  try {
-    project = await payload.findByID({ collection: 'projects', id: projectId, depth: 0 })
-  } catch {
-    notFound()
-  }
 
   let sprint: Sprint
   try {
@@ -56,6 +65,7 @@ export default async function SprintDetailPage({
       collection: 'tasks',
       where: { sprint: { equals: sprintId } },
       depth: 1,
+      populate: TASK_POPULATE,
       sort: 'createdAt',
       limit: 200,
     }),

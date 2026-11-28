@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { buildClientDigest, isOpenTaskStatus, nextMilestoneOf, type DigestInput } from './clientDigest'
+import { buildClientDigest, dueDay, isOpenTaskStatus, isOverdue, nextMilestoneOf, type DigestInput } from './clientDigest'
 
 const NOW = '2026-11-02T20:00:00.000Z'
 
@@ -145,5 +145,29 @@ describe('nextMilestoneOf', () => {
     ).toEqual({ id: 'm4', title: 'Sooner', date: '2026-11-15' })
     expect(nextMilestoneOf([{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }])?.id).toBe('a')
     expect(nextMilestoneOf([{ id: 'a', title: 'A', completed: true }])).toBeNull()
+  })
+})
+
+describe('overdue uses the calendar day (#12)', () => {
+
+  test('a date-only due date (UTC midnight) means that UTC date', () => {
+    expect(dueDay('2026-11-30T00:00:00.000Z')).toBe('2026-11-30')
+  })
+
+  test('an admin day-picker value (around noon UTC) means that day', () => {
+    expect(dueDay('2026-11-30T12:00:00.000Z')).toBe('2026-11-30')
+    expect(dueDay('2026-11-30T20:00:00.000Z')).toBe('2026-11-30')
+  })
+
+  test('due today is not overdue, even in the US evening after UTC midnight', () => {
+    // 2026-11-30 18:00 PT = 2026-12-01T02:00Z
+    expect(isOverdue('2026-11-30T00:00:00.000Z', '2026-12-01T02:00:00.000Z')).toBe(false)
+    expect(isOverdue('2026-11-30T12:00:00.000Z', '2026-11-30T23:59:00.000Z')).toBe(false)
+  })
+
+  test('overdue once the due day has passed in Pacific time', () => {
+    // 2026-12-01 00:30 PT = 2026-12-01T08:30Z
+    expect(isOverdue('2026-11-30T00:00:00.000Z', '2026-12-01T08:30:00.000Z')).toBe(true)
+    expect(isOverdue(null, '2026-12-01T08:30:00.000Z')).toBe(false)
   })
 })

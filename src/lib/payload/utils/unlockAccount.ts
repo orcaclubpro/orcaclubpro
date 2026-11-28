@@ -234,7 +234,7 @@ export async function sendUnlockAccountEmail(
     })
     payload.logger.info(`[Unlock Account] Unlock email sent to ${email}`)
   } catch (error) {
-    payload.logger.error(`[Unlock Account] Failed to send unlock email to ${email}:`, error)
+    payload.logger.error({ err: error }, `[Unlock Account] Failed to send unlock email to ${email}:`)
     throw error
   }
 }

@@ -128,6 +128,9 @@ function getAssigneeInitials(task: Task): string | null {
       ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
       : parts[0].slice(0, 2).toUpperCase()
   }
+  if (user.firstName || user.lastName) {
+    return `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || null
+  }
   if (user.email) return user.email.slice(0, 2).toUpperCase()
   return null
 }

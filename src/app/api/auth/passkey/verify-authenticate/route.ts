@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getPayload } from 'payload'
+import type { UserSession } from 'payload'
+import { removeExpiredSessions } from 'payload/shared'
 import config from '@payload-config'
 import { randomUUID } from 'node:crypto'
 import { verifyAuthenticationResponse } from '@simplewebauthn/server'
@@ -82,6 +84,25 @@ export async function POST(request: NextRequest) {
       return response
     }
 
+    // Payload's login operation refuses a locked account even with valid
+    // credentials (checkLoginPermission → LockedAuth). `lockUntil` is a hidden
+    // auth field, stripped from payload.find, so read it — and the current
+    // sessions — straight from the adapter, as the login operation does.
+    const authState = (await payload.db.findOne({
+      collection: 'users',
+      select: { lockUntil: true, sessions: true },
+      where: { id: { equals: user.id } },
+    })) as { lockUntil?: Date | string | null; sessions?: unknown[] } | null
+
+    if (authState?.lockUntil && new Date(authState.lockUntil).getTime() > Date.now()) {
+      const response = NextResponse.json(
+        { error: 'This account is locked. Use the unlock link sent to your email.' },
+        { status: 401 },
+      )
+      clearChallengeCookie(response)
+      return response
+    }
+
     // Update counter to prevent replay attacks
     const newCounter = verification.authenticationInfo.newCounter
     const updatedCredentials = storedCredentials.map((c: any) =>
@@ -110,6 +131,10 @@ export async function POST(request: NextRequest) {
     // what payload's own login operation does: record a session, then sign its
     // id into the token. `sessions` has field-level `update: () => false`, so it
     // has to go through db.updateOne — payload.update would silently strip it.
+    // Payload's exported `addSessionToUser` writes the whole `user` object back
+    // through db.updateOne, which here would persist afterRead-shaped values
+    // (decrypted / stripped fields), so only the sessions array is written —
+    // same shape and expiry pruning as addSessionToUser in payload 3.94.
     let sid: string | undefined
 
     if ((collectionConfig.auth as any)?.useSessions) {
@@ -117,16 +142,11 @@ export async function POST(request: NextRequest) {
       const expiresAt = new Date(now.getTime() + tokenExpiration * 1000)
       sid = randomUUID()
 
-      const existingSessions = ((user as any).sessions ?? []) as Array<{
-        id: string
-        createdAt?: Date | string
-        expiresAt: Date | string
-      }>
+      const existingSessions = removeExpiredSessions(
+        (authState?.sessions ?? []) as UserSession[],
+      )
 
-      const sessions = [
-        ...existingSessions.filter((sess) => new Date(sess.expiresAt) > now),
-        { id: sid, createdAt: now, expiresAt },
-      ]
+      const sessions = [...existingSessions, { id: sid, createdAt: now, expiresAt }]
 
       await payload.db.updateOne({
         id: user.id,

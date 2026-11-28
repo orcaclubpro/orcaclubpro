@@ -19,12 +19,14 @@ import {
   type OrderStatusKey,
   type ScheduledPackage,
 } from '@/lib/dashboard/utils'
+import { summarizeOrders } from '@/lib/dashboard/summarizeOrders'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface OrdersViewProps {
   allOrders: Order[]
-  clientAccount: any
+  /** Only what the view needs — the full account doc never crosses to the browser. */
+  clientAccount: { id: string; hasBillingPortal: boolean }
   clientPackages?: ScheduledPackage[]
   username?: string
 }
@@ -34,27 +36,25 @@ type TabType = 'all' | 'pending' | 'paid' | 'cancelled'
 // ─── Donut Chart ──────────────────────────────────────────────────────────────
 
 function AccountDonut({
-  paidPct, pendingPct, cancelledPct, pendingAmount, hasOrders,
+  paidPct, pendingPct, pendingAmount, hasOrders,
 }: {
   paidPct: number
   pendingPct: number
-  cancelledPct: number
   pendingAmount: number
   hasOrders: boolean
 }) {
   const r = 34
   const c = 2 * Math.PI * r
   const segs = [
-    { pct: paidPct, offset: 0, color: '#34d399' },
-    { pct: pendingPct, offset: paidPct, color: '#fbbf24' },
-    { pct: cancelledPct, offset: paidPct + pendingPct, color: 'rgba(255,255,255,0.06)' },
+    { pct: paidPct, offset: 0, color: 'var(--space-status-ok)' },
+    { pct: pendingPct, offset: paidPct, color: 'var(--space-status-warn)' },
   ]
   return (
     <div className="relative w-[4.25rem] h-[4.25rem] shrink-0">
       <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-        <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="16" />
+        <circle cx="50" cy="50" r={r} fill="none" stroke="var(--space-divider)" strokeWidth="16" />
         {!hasOrders ? (
-          <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="16"
+          <circle cx="50" cy="50" r={r} fill="none" stroke="var(--space-divider)" strokeWidth="16"
             strokeDasharray={`${c} 0`} />
         ) : segs.filter(s => s.pct > 0.005).map((s, i) => (
           <circle key={i} cx="50" cy="50" r={r} fill="none" stroke={s.color} strokeWidth="16"
@@ -65,11 +65,11 @@ function AccountDonut({
       <div className="absolute inset-0 flex items-center justify-center">
         {pendingAmount > 0 ? (
           <div className="text-center px-1">
-            <p className="text-[0.4375rem] text-amber-400/50 font-bold uppercase tracking-wider leading-none">due</p>
-            <p className="text-[0.5625rem] font-black text-amber-400 tabular-nums leading-snug mt-px">{fmtCurrency(pendingAmount)}</p>
+            <p className="text-[0.4375rem] text-[var(--space-status-warn)] opacity-70 font-bold uppercase tracking-wider leading-none">due</p>
+            <p className="text-[0.5625rem] font-black text-[var(--space-status-warn)] tabular-nums leading-snug mt-px">{fmtCurrency(pendingAmount)}</p>
           </div>
         ) : hasOrders ? (
-          <CheckCircle className="size-3.5 text-emerald-400" />
+          <CheckCircle className="size-3.5 text-[var(--space-status-ok)]" />
         ) : (
           <Minus className="size-3 text-[var(--space-text-muted)]" />
         )}
@@ -94,7 +94,7 @@ function InvoiceRow({ order, isLast }: { order: Order; isLast: boolean }) {
     <div className="flex gap-0">
       {/* Timeline track */}
       <div className="flex flex-col items-center w-5 shrink-0">
-        <div className={`size-2 rounded-full ring-[0.1875rem] ring-[#252525] shrink-0 mt-[1.125rem] ${cfg.dotClass}`} />
+        <div className={`size-2 rounded-full ring-[0.1875rem] ring-[var(--space-bg-card)] shrink-0 mt-[1.125rem] ${cfg.dotClass}`} />
         {!isLast && (
           <div className={`w-px flex-1 mt-1.5 ${cfg.lineClass}`} style={{ minHeight: 28 }} />
         )}
@@ -114,7 +114,8 @@ function InvoiceRow({ order, isLast }: { order: Order; isLast: boolean }) {
             </p>
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               <span className="text-[0.625rem] text-[var(--space-text-muted)] font-mono">
-                #{order.orderNumber ?? `INV-${order.id.slice(-6).toUpperCase()}`}
+                {/* The number is the Stripe invoice number — never invent one. */}
+                {order.orderNumber ? `#${order.orderNumber}` : 'Draft'}
               </span>
               <span className="text-[var(--space-text-muted)] text-[0.5rem]">·</span>
               <span className="text-[0.625rem] text-[var(--space-text-muted)]">{fmtDate(orderDate(order))}</span>
@@ -163,12 +164,12 @@ function InvoiceRow({ order, isLast }: { order: Order; isLast: boolean }) {
 
         {/* Pay Now footer */}
         {showPay && (
-          <div className="border-t border-amber-400/[0.08] bg-amber-400/[0.015] px-4 py-3">
+          <div className="border-t border-[var(--space-status-warn-line)] bg-[var(--space-status-warn-soft)] px-4 py-3">
             <a
               href={order.stripeInvoiceUrl!}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-400/[0.08] border border-amber-400/20 text-amber-400 text-xs font-semibold hover:bg-amber-400/[0.14] hover:border-amber-400/30 transition-all"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--space-bg-card)] border border-[var(--space-status-warn-line)] text-[var(--space-status-warn)] text-xs font-semibold hover:border-[var(--space-status-warn)] transition-all"
             >
               <CreditCard className="size-3.5" />
               Pay {fmtCurrencyFull(order.amount ?? 0)}
@@ -194,7 +195,7 @@ function MonthGroup({ monthLabel, orders, isLastGroup }: {
       <div className="flex items-center gap-3 mb-3">
         <div className="flex items-center gap-0">
           <div className="w-5 flex justify-center shrink-0">
-            <div className="size-1 rounded-full bg-[#555555]" />
+            <div className="size-1 rounded-full bg-[var(--space-border-hard)]" />
           </div>
           <span className="ml-4 text-[0.5625rem] font-bold uppercase tracking-[0.22em] text-[var(--space-accent)] font-semibold">
             {monthLabel}
@@ -224,14 +225,8 @@ export function OrdersView({ allOrders, clientAccount, clientPackages = [], user
   const paidOrders = allOrders.filter(o => o.status === 'paid')
   const cancelledOrders = allOrders.filter(o => o.status === 'cancelled')
 
-  const pendingAmount = pendingOrders.reduce((s, o) => s + (o.amount ?? 0), 0)
-  const paidAmount = paidOrders.reduce((s, o) => s + (o.amount ?? 0), 0)
-  const cancelledAmount = cancelledOrders.reduce((s, o) => s + (o.amount ?? 0), 0)
-  const totalAmount = pendingAmount + paidAmount + cancelledAmount
-
-  const paidPct = totalAmount > 0 ? paidAmount / totalAmount : 0
-  const pendingPct = totalAmount > 0 ? pendingAmount / totalAmount : 0
-  const cancelledPct = totalAmount > 0 ? cancelledAmount / totalAmount : 0
+  // Cancelled (void) invoices are excluded from every total and donut share.
+  const { pendingAmount, paidAmount, paidPct, pendingPct, billedCount } = summarizeOrders(allOrders)
 
   const displayedOrders: Order[] = (() => {
     switch (activeTab) {
@@ -293,27 +288,26 @@ export function OrdersView({ allOrders, clientAccount, clientPackages = [], user
                 <AccountDonut
                   paidPct={paidPct}
                   pendingPct={pendingPct}
-                  cancelledPct={cancelledPct}
                   pendingAmount={pendingAmount}
-                  hasOrders={allOrders.length > 0}
+                  hasOrders={billedCount > 0}
                 />
                 <div className="flex-1 min-w-0">
                   {pendingAmount > 0 ? (
                     <>
-                      <p className="text-2xl font-black text-amber-400 tabular-nums leading-none">
+                      <p className="text-2xl font-black text-[var(--space-status-warn)] tabular-nums leading-none">
                         {fmtCurrency(pendingAmount)}
                       </p>
                       <p className="text-[0.6875rem] text-[var(--space-text-muted)] mt-1">outstanding balance</p>
                       {paidAmount > 0 && (
                         <div className="flex items-center gap-1.5 mt-2">
-                          <span className="size-1.5 rounded-full bg-emerald-400 shrink-0" />
+                          <span className="size-1.5 rounded-full bg-[var(--space-status-ok)] shrink-0" />
                           <span className="text-[0.625rem] text-[var(--space-text-muted)]">{fmtCurrency(paidAmount)} paid</span>
                         </div>
                       )}
                     </>
                   ) : (
                     <>
-                      <p className="text-xl font-black text-emerald-400 leading-none">
+                      <p className="text-xl font-black text-[var(--space-status-ok)] leading-none">
                         {allOrders.length > 0 ? 'All clear' : 'No invoices'}
                       </p>
                       <p className="text-[0.6875rem] text-[var(--space-text-muted)] mt-1">
@@ -321,7 +315,7 @@ export function OrdersView({ allOrders, clientAccount, clientPackages = [], user
                       </p>
                       {paidAmount > 0 && (
                         <div className="flex items-center gap-1.5 mt-2">
-                          <span className="size-1.5 rounded-full bg-emerald-400 shrink-0" />
+                          <span className="size-1.5 rounded-full bg-[var(--space-status-ok)] shrink-0" />
                           <span className="text-[0.625rem] text-[var(--space-text-muted)]">{fmtCurrency(paidAmount)} total paid</span>
                         </div>
                       )}
@@ -334,20 +328,14 @@ export function OrdersView({ allOrders, clientAccount, clientPackages = [], user
               <div className="flex items-center gap-4 mb-5">
                 {paidPct > 0 && (
                   <div className="flex items-center gap-1.5">
-                    <span className="size-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="size-1.5 rounded-full bg-[var(--space-status-ok)] shrink-0" />
                     <span className="text-[0.625rem] text-[var(--space-text-tertiary)]">Paid</span>
                   </div>
                 )}
                 {pendingPct > 0 && (
                   <div className="flex items-center gap-1.5">
-                    <span className="size-1.5 rounded-full bg-amber-400 shrink-0" />
+                    <span className="size-1.5 rounded-full bg-[var(--space-status-warn)] shrink-0" />
                     <span className="text-[0.625rem] text-[var(--space-text-tertiary)]">Pending</span>
-                  </div>
-                )}
-                {cancelledPct > 0 && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="size-1.5 rounded-full bg-[#555555] shrink-0" />
-                    <span className="text-[0.625rem] text-[var(--space-text-tertiary)]">Cancelled</span>
                   </div>
                 )}
               </div>
@@ -356,17 +344,17 @@ export function OrdersView({ allOrders, clientAccount, clientPackages = [], user
               <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[var(--space-border-hard)]">
                 <div>
                   <p className="text-[0.5625rem] text-[var(--space-accent)] font-semibold uppercase tracking-wider font-semibold mb-0.5">Total</p>
-                  <p className="text-xl font-bold text-[var(--space-text-primary)] tabular-nums">{allOrders.length}</p>
+                  <p className="text-xl font-bold text-[var(--space-text-primary)] tabular-nums">{billedCount}</p>
                 </div>
                 <div>
                   <p className="text-[0.5625rem] text-[var(--space-accent)] font-semibold uppercase tracking-wider font-semibold mb-0.5">Paid</p>
-                  <p className={`text-xl font-bold tabular-nums ${paidOrders.length > 0 ? 'text-emerald-400' : 'text-[var(--space-text-muted)]'}`}>
+                  <p className={`text-xl font-bold tabular-nums ${paidOrders.length > 0 ? 'text-[var(--space-status-ok)]' : 'text-[var(--space-text-muted)]'}`}>
                     {paidOrders.length}
                   </p>
                 </div>
                 <div>
                   <p className="text-[0.5625rem] text-[var(--space-accent)] font-semibold uppercase tracking-wider font-semibold mb-0.5">Due</p>
-                  <p className={`text-xl font-bold tabular-nums ${pendingOrders.length > 0 ? 'text-amber-400' : 'text-[var(--space-text-muted)]'}`}>
+                  <p className={`text-xl font-bold tabular-nums ${pendingOrders.length > 0 ? 'text-[var(--space-status-warn)]' : 'text-[var(--space-text-muted)]'}`}>
                     {pendingOrders.length}
                   </p>
                 </div>
@@ -374,7 +362,7 @@ export function OrdersView({ allOrders, clientAccount, clientPackages = [], user
             </div>
 
             {/* Billing portal button */}
-            {clientAccount?.id && clientAccount?.stripeCustomerId && (
+            {clientAccount?.id && clientAccount?.hasBillingPortal && (
               <div className="border-t border-[var(--space-border-hard)] px-5 py-3.5">
                 <BillingPortalButton
                   clientAccountId={clientAccount.id}
@@ -409,9 +397,9 @@ export function OrdersView({ allOrders, clientAccount, clientPackages = [], user
               const isActive = activeTab === tab.id
               const countClass =
                 tab.id === 'pending' && tab.count > 0
-                  ? 'text-amber-400 bg-amber-400/10'
+                  ? 'text-[var(--space-status-warn)] bg-[var(--space-status-warn-soft)]'
                   : tab.id === 'paid' && tab.count > 0
-                  ? 'text-emerald-400/80 bg-emerald-400/[0.07]'
+                  ? 'text-[var(--space-status-ok)] bg-[var(--space-status-ok-soft)]'
                   : isActive
                   ? 'text-[var(--space-text-tertiary)] bg-[var(--space-divider)]'
                   : 'text-[var(--space-text-muted)] bg-[var(--space-bg-card-hover)]'

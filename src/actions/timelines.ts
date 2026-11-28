@@ -27,7 +27,9 @@ export async function verifyTimelineAccess(
     return { ok: false, error: 'Incorrect access code.' }
   }
 
-  const hash = await computeHash(enteredCode, slug)
+  // Hash the stored (trimmed) code — the same value the viewer gate hashes —
+  // so an entry with stray whitespace still unlocks.
+  const hash = await computeHash(storedCode.trim(), slug)
   const jar = await cookies()
   jar.set(cookieName(slug), hash, {
     httpOnly: true,

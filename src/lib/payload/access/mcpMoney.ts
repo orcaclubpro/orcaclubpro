@@ -244,6 +244,46 @@ export const PACKAGE_MONEY: MoneySpec = {
   createDefaults: { status: 'draft' },
 }
 
+/**
+ * Package line terms that set a price without being a price: quantity multiplies it,
+ * `hours` × the item's rate prices an hourly line, `sourceServiceItem` picks the
+ * catalog price (fields/linePriceFromServiceItem.ts re-prices after the money guard
+ * has judged the input), and the billing shape fields decide what is invoiced when.
+ * Locked for MCP **updates** only: create_package legitimately sends quantity/hours
+ * and the server prices the new template's lines from the catalog.
+ */
+export const PACKAGE_MCP_LINE_TERMS: MoneySpec = {
+  fields: [],
+  arrays: {
+    lineItems: [
+      'quantity',
+      'hours',
+      'sourceServiceItem',
+      'billingType',
+      'isRecurring',
+      'recurringInterval',
+      'contractTermMonths',
+    ],
+  },
+}
+
+const lineRelId = (v: unknown): unknown =>
+  v && typeof v === 'object' && 'id' in (v as Doc) ? String((v as Doc).id) : v
+
+/** beforeChange: 403 when an MCP-marked update changes a package line's price-setting terms (#11). */
+export const rejectMcpPackageLineTermEdits: CollectionBeforeChangeHook = ({ data, operation, originalDoc, req }) => {
+  if (operation !== 'update' || !data || !Array.isArray(data.lineItems) || !isMcpRequest(req)) return data
+  const rows = (v: unknown): Doc[] =>
+    (Array.isArray(v) ? (v as Doc[]) : []).map((r) => ({ ...r, sourceServiceItem: lineRelId(r?.sourceServiceItem) }))
+  const changed = moneyDiff(
+    { lineItems: rows((originalDoc as Doc | undefined)?.lineItems) },
+    { lineItems: rows(data.lineItems) },
+    PACKAGE_MCP_LINE_TERMS,
+  )
+  if (changed.length > 0) throw moneyError('packages', changed)
+  return data
+}
+
 export const RETAINER_MONEY: MoneySpec = {
   fields: [
     'monthlyFee',

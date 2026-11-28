@@ -13,6 +13,7 @@
 import { getPayload } from 'payload'
 import type { Where } from 'payload'
 import config from '@payload-config'
+import { publicErrorMessage } from '@/lib/mcp/publicError'
 
 import { getCurrentUser } from '@/actions/auth'
 import { getRetainerPortfolio } from '@/actions/retainers'
@@ -83,7 +84,8 @@ export async function getClientStatus(input: {
     } else {
       const res = await payload.find({
         collection: 'client-accounts',
-        limit: 1000,
+        limit: 0,
+        pagination: false,
         depth: 0,
         sort: 'name',
         select: { name: true, company: true },
@@ -106,7 +108,8 @@ export async function getClientStatus(input: {
         collection: 'tasks',
         where: { and: taskWhere },
         sort: 'createdAt',
-        limit: 2000,
+        limit: 0,
+        pagination: false,
         depth: 0,
         select: {
           title: true,
@@ -138,7 +141,8 @@ export async function getClientStatus(input: {
       await payload.find({
         collection: 'projects',
         where: projectWhere,
-        limit: 1000,
+        limit: 0,
+        pagination: false,
         depth: 0,
         select: { name: true, status: true, client: true, milestones: true },
         user,
@@ -153,7 +157,8 @@ export async function getClientStatus(input: {
           await payload.find({
             collection: 'tasks',
             where: { project: { in: projectIds } },
-            limit: 5000,
+            limit: 0,
+            pagination: false,
             depth: 0,
             select: { project: true, status: true },
             user,
@@ -224,7 +229,8 @@ export async function getClientStatus(input: {
             collection: 'files',
             where: { and: draftWhere },
             sort: 'createdAt',
-            limit: 500,
+            limit: 0,
+            pagination: false,
             depth: 0,
             select: { name: true, documentTemplate: true, clientAccount: true, project: true, createdAt: true },
             user,
@@ -339,6 +345,6 @@ export async function getClientStatus(input: {
 
     return { success: true, generatedAt, ...digest, clients: rows, recentWork, retainerError }
   } catch (e) {
-    return fail(e instanceof Error ? e.message : 'Unexpected error')
+    return fail(publicErrorMessage(e, 'Unexpected error'))
   }
 }

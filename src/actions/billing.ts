@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/actions/auth'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { getStripe } from '@/lib/stripe'
+import { accountAccessError, relId } from '@/lib/auth/staffScope'
 
 /**
  * Creates a Stripe Billing Portal session for a client account.
@@ -24,13 +25,33 @@ export async function createBillingPortalSession(clientAccountId: string) {
 
     const payload = await getPayload({ config })
 
-    const clientAccount = await payload.findByID({
-      collection: 'client-accounts',
-      id: clientAccountId,
-      depth: 0,
-    })
+    // Ownership: a client may open only their own account's portal; a staff
+    // `user` only for accounts they're assigned to; admins for any.
+    if (user.role === 'client') {
+      if (!clientAccountId || relId(user.clientAccount) !== String(clientAccountId)) {
+        return { success: false, error: 'Unauthorized' }
+      }
+    }
+
+    let clientAccount: any = null
+    try {
+      clientAccount = await payload.findByID({
+        collection: 'client-accounts',
+        id: clientAccountId,
+        depth: 0,
+        user,
+        overrideAccess: false,
+      })
+    } catch {
+      clientAccount = null
+    }
 
     if (!clientAccount) return { success: false, error: 'Client account not found' }
+
+    if (user.role !== 'client') {
+      const denied = accountAccessError(user, clientAccount)
+      if (denied) return { success: false, error: 'Unauthorized' }
+    }
 
     const stripeCustomerId = clientAccount.stripeCustomerId as string | null
     if (!stripeCustomerId) {

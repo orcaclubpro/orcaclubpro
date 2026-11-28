@@ -8,6 +8,7 @@ import { resolveStripeCustomer } from '@/lib/stripe/customers'
 import { revalidatePath } from 'next/cache'
 import crypto from 'crypto'
 import { clientWelcome } from '@/lib/email/templates'
+import { accountScopeWhere } from '@/lib/auth/staffScope'
 
 /**
  * Create a new client account with Stripe customer, or update the Stripe ID
@@ -41,11 +42,16 @@ export async function createOrUpdateClientAccount({
 
     const payload = await getPayload({ config })
 
+    // A `user`-role staff member is assigned to the clients they create — staff
+    // scoping hides unassigned clients from them, so otherwise the new client
+    // would vanish from their own list. Admins keep the collection default.
+    const creatorAssignment = user.role === 'user' ? { assignedTo: [user.id] } : {}
+
     // If no email provided, create account without Stripe customer or user
     if (!email) {
       const newAccount = await payload.create({
         collection: 'client-accounts',
-        data: { name, firstName, lastName, ...(company ? { company } : {}) },
+        data: { name, firstName, lastName, ...(company ? { company } : {}), ...creatorAssignment },
       })
       if (user.username) revalidatePath(`/u/${user.username}/clients`)
       return {
@@ -79,11 +85,31 @@ export async function createOrUpdateClientAccount({
     if (existingAccounts.length > 0) {
       // Update existing account's Stripe ID
       const existingAccount = existingAccounts[0]
+
+      // D-3 (user decision 2026-11-27): a `user` who adds a client whose email
+      // already exists under an account they are not assigned to is added to
+      // that account's team. Recorded in the server log as an audit trail —
+      // the activity collection has no kind for team changes, and adding one
+      // would be a schema change.
+      const currentAssignees = (existingAccount.assignedTo ?? [])
+        .map((a: any) => (typeof a === 'object' && a ? String(a.id) : String(a)))
+        .filter(Boolean)
+      const selfAssign = user.role === 'user' && !currentAssignees.includes(String(user.id))
+
       await payload.update({
         collection: 'client-accounts',
         id: existingAccount.id,
-        data: { stripeCustomerId },
+        data: {
+          stripeCustomerId,
+          ...(selfAssign ? { assignedTo: [...currentAssignees, String(user.id)] } : {}),
+        },
       })
+
+      if (selfAssign) {
+        payload.logger.warn(
+          `[createOrUpdateClientAccount] auto-assigned user ${user.id} (${user.email}) to existing client account ${existingAccount.id} (${email}) — matched by email on create`,
+        )
+      }
 
       payload.logger.info(`[createOrUpdateClientAccount] Existing account updated — calling createClientUserAndSendWelcome for ${email}`)
       const emailSent = await createClientUserAndSendWelcome({
@@ -115,6 +141,7 @@ export async function createOrUpdateClientAccount({
         lastName,
         ...(company ? { company } : {}),
         stripeCustomerId,
+        ...creatorAssignment,
       },
     })
 
@@ -734,11 +761,15 @@ export async function getClientAccounts() {
     if (!user || user.role === 'client') return { success: false as const, accounts: [] }
 
     const payload = await getPayload({ config })
+    // Admin / MCP: every account. `user`: only accounts they're assigned to.
+    const scope = await accountScopeWhere(payload, user, 'id')
     const { docs } = await payload.find({
       collection: 'client-accounts',
+      ...(scope ? { where: scope as any } : {}),
       depth: 0,
       sort: 'name',
       limit: 500,
+      select: { name: true, email: true },
     })
 
     return {
