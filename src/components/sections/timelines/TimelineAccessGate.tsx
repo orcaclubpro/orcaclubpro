@@ -23,11 +23,16 @@ export default function TimelineAccessGate({ slug, eyebrow, title }: Props) {
     if (!code.trim()) return
     setError(null)
     startTransition(async () => {
-      const result = await verifyTimelineAccess(slug, code)
-      if (result.ok) {
-        router.refresh()
-      } else {
-        setError(result.error ?? 'Incorrect access code.')
+      try {
+        const result = await verifyTimelineAccess(slug, code)
+        if (result.ok) {
+          router.refresh()
+        } else {
+          setError(result.error ?? 'Incorrect access code.')
+        }
+      } catch {
+        // The middleware answers 429 once the attempt budget is spent.
+        setError('Too many attempts. Please wait a few minutes and try again.')
       }
     })
   }

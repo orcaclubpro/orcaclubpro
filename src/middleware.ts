@@ -41,11 +41,32 @@ const RATE_LIMIT_RULES: Record<string, [number, number]> = {
   '/api/auth/forgot-password':     [5,  15 * 60 * 1000], // 5 / 15 min
   '/api/contact':                  [5,  60 * 60 * 1000], // 5 / hour — spam prevention
   '/api/booking':                  [5,  60 * 60 * 1000], // 5 / hour
+  // Account recovery / setup — token- or code-guessing surfaces.
+  '/api/auth/reset-password':      [10, 15 * 60 * 1000],
+  '/api/auth/request-unlock':      [5,  15 * 60 * 1000],
+  '/api/auth/unlock-account':      [10, 15 * 60 * 1000],
+  '/api/auth/complete-setup':      [10, 15 * 60 * 1000],
+  '/api/verify-2fa':               [10, 15 * 60 * 1000],
+  '/api/resend-2fa':               [5,  15 * 60 * 1000],
+  // Payload's built-in equivalents (same tokens, different door).
+  '/api/users/reset-password':     [10, 15 * 60 * 1000],
+  '/api/users/unlock':             [5,  15 * 60 * 1000],
+  // Passkey sign-in. Options are fetched once per attempt, so a little roomier.
+  '/api/auth/passkey/authenticate-options': [30, 15 * 60 * 1000],
+  '/api/auth/passkey/verify-authenticate':  [20, 15 * 60 * 1000],
   // OAuth for /api/mcp. Claude calls these from Anthropic's shared egress range, so the
   // per-IP budget is shared by every connected staff member — keep it roomy.
   '/api/oauth/register':           [30, 15 * 60 * 1000],
   '/api/oauth/token':              [120, 15 * 60 * 1000],
 }
+
+// Server actions POST to the page URL with a `next-action` header, so path rules
+// above never see them. These pages host credential/code checks as actions:
+// /login → loginAction (password), /c/[slug] → verifyTimelineAccess (access code).
+const SERVER_ACTION_RATE_LIMITS: { key: string; match: (path: string) => boolean; rule: [number, number] }[] = [
+  { key: 'action:/login', match: (p) => p === '/login', rule: [10, 15 * 60 * 1000] },
+  { key: 'action:/c', match: (p) => p.startsWith('/c/'), rule: [10, 15 * 60 * 1000] },
+]
 
 function getClientIp(request: NextRequest): string {
   return (
@@ -125,6 +146,19 @@ export function middleware(request: NextRequest) {
     if (!allowed) {
       console.warn(`[SECURITY] Rate limit hit for ${ruleKey} from ${ip}`)
       return rateLimitedResponse(retryAfter)
+    }
+  }
+
+  if (request.method === 'POST' && request.headers.has('next-action')) {
+    const actionRule = SERVER_ACTION_RATE_LIMITS.find((r) => r.match(pathname))
+    if (actionRule) {
+      const [limit, windowMs] = actionRule.rule
+      const ip = getClientIp(request)
+      const { allowed, retryAfter } = checkRateLimit(`${actionRule.key}:${ip}`, limit, windowMs)
+      if (!allowed) {
+        console.warn(`[SECURITY] Rate limit hit for ${actionRule.key} from ${ip}`)
+        return rateLimitedResponse(retryAfter)
+      }
     }
   }
 
