@@ -11,7 +11,7 @@ import { cycleFor, nextCycleStart, type Cycle } from '@/lib/retainers/cycle'
 import {
   dayKey,
   mcpDraftLockError,
-  mcpLoggedHoursLockError,
+  mcpLoggedHoursCheck,
   retainerOwnershipError,
 } from '@/lib/retainers/writeGuards'
 import { deriveRecapDefaults, mergeRecap, RECAP_CATEGORY_LABEL, type RecapData } from '@/lib/retainers/recap'
@@ -272,43 +272,43 @@ function historyLockError(r: RetainerDoc | null | undefined): string | null {
 }
 
 /**
- * MCP-only lock on billed cycles (audit 2026-11-24). `historyLockError` covers a
- * closed retainer; on a live one, a bot could still back-date or re-size hours in
- * a cycle that was already invoiced, changing the overage math behind a sent
- * invoice. So over MCP (the AsyncLocalStorage marker the MCP route sets), logged
- * hours stay inside the current, not-yet-invoiced cycle, and planned work is never
- * back-dated into a closed one (rules in src/lib/retainers/writeGuards.ts). Staff
- * on the dashboard are unaffected. Scoping retainers have no cycle: no lock.
+ * MCP-only lock on billed cycles (audit 2026-11-24, rule #4 2026-11-27).
+ * `historyLockError` covers a closed retainer; on a live one, over MCP (the
+ * AsyncLocalStorage marker the MCP route sets) logged hours stay inside the current
+ * cycle and lock once the invoice that bills it is paid; while it is sent but
+ * unpaid the write passes with a warning (the hours aren't on that invoice).
+ * Planned work is never back-dated into a closed cycle. Rules in
+ * src/lib/retainers/writeGuards.ts. Staff on the dashboard are unaffected.
+ * Scoping retainers have no cycle: no lock. Never changes money or billing.
  */
 async function mcpCycleLockError(
   payload: Awaited<ReturnType<typeof getPayload>>,
   r: RetainerDoc,
   kind: 'logged' | 'draft',
   dates: (string | null | undefined)[],
-): Promise<string | null> {
-  if (!isMcpRequest(null) || isScoping(r)) return null
+): Promise<{ error: string | null; warning: string | null }> {
+  const ok = { error: null, warning: null }
+  if (!isMcpRequest(null) || isScoping(r)) return ok
   const touched = dates.filter((d): d is string => Boolean(d))
-  if (!touched.length) return null
+  if (!touched.length) return ok
   const anchor = anchorOf(r)
   const now = new Date().toISOString()
-  if (kind === 'draft') return mcpDraftLockError({ anchor, now, dates: touched })
+  if (kind === 'draft') return { error: mcpDraftLockError({ anchor, now, dates: touched }), warning: null }
   const { docs } = await payload.find({
     collection: 'orders',
     where: {
-      and: [
-        { retainerRef: { equals: r.id } },
-        { retainerCycleStart: { equals: cycleFor(anchor, now).end } },
-        { status: { not_equals: 'cancelled' } },
-      ],
+      and: [{ retainerRef: { equals: r.id } }, { retainerCycleStart: { equals: cycleFor(anchor, now).end } }],
     },
     depth: 0,
-    limit: 1,
+    limit: 0,
+    pagination: false,
+    select: { retainerCycleStart: true, status: true },
   })
-  return mcpLoggedHoursLockError({
+  return mcpLoggedHoursCheck({
     anchor,
     now,
     dates: touched,
-    invoicedCycleStarts: (docs as { retainerCycleStart?: string | null }[]).map((o) => o.retainerCycleStart),
+    orders: docs as { retainerCycleStart?: string | null; status?: string | null }[],
   })
 }
 
@@ -1928,8 +1928,10 @@ export async function logHours(input: {
     const ownership = retainerOwnershipError(raw, input.retainerId, input.clientAccountId)
     if (ownership || !raw) return { success: false as const, error: ownership ?? 'Retainer not found' }
     const retainer = await settleRetainer(payload, raw, now)
-    const locked = historyLockError(retainer) ?? (await mcpCycleLockError(payload, retainer, 'logged', [entryDate]))
-    if (locked) return { success: false as const, error: locked }
+    const history = historyLockError(retainer)
+    if (history) return { success: false as const, error: history }
+    const cycleLock = await mcpCycleLockError(payload, retainer, 'logged', [entryDate])
+    if (cycleLock.error) return { success: false as const, error: cycleLock.error }
     const terms = effectiveTerms(retainer, entryDate)
 
     const entry = await payload.create({
@@ -1955,7 +1957,12 @@ export async function logHours(input: {
       depth: 0,
     })
 
-    return { success: true as const, id: entry.id, entry: entry as unknown as TimeEntryDoc }
+    return {
+      success: true as const,
+      id: entry.id,
+      entry: entry as unknown as TimeEntryDoc,
+      ...(cycleLock.warning ? { warning: cycleLock.warning } : {}),
+    }
   } catch (error) {
     console.error('[logHours]', error)
     return { success: false as const, error: publicErrorMessage(error, 'Failed to log hours') }
@@ -1996,7 +2003,7 @@ export async function createDraft(input: {
     })
     if (draftOwnership) return { success: false as const, error: draftOwnership }
     const draftLocked =
-      historyLockError(draftFor) ?? (await mcpCycleLockError(payload, draftFor!, 'draft', [dayToIso(input.date)]))
+      historyLockError(draftFor) ?? (await mcpCycleLockError(payload, draftFor!, 'draft', [dayToIso(input.date)])).error
     if (draftLocked) return { success: false as const, error: draftLocked }
 
     const entry = await payload.create({
@@ -2060,11 +2067,12 @@ export async function updateTimeEntry(input: {
     // Over MCP, moving or re-sizing an entry is checked on both its old and new
     // date. Wording-only edits (description, category, priority, completion) stay
     // open on any cycle: rewriting a terse line for the recap is the tool's job.
+    let hoursWarning: string | null = null
     if (entryRetainer) {
       const newDate = input.date !== undefined ? dayToIso(input.date) : undefined
       const moves = newDate !== undefined && dayKey(newDate) !== dayKey(entry.date)
       const resizes = input.hours !== undefined && Number(input.hours) !== Number(entry.hours ?? 0)
-      const mcpLocked =
+      const mcpLock =
         entry.status === 'draft'
           ? moves
             ? await mcpCycleLockError(payload, entryRetainer, 'draft', [newDate])
@@ -2072,7 +2080,8 @@ export async function updateTimeEntry(input: {
           : moves || resizes
             ? await mcpCycleLockError(payload, entryRetainer, 'logged', [entry.date, newDate])
             : null
-      if (mcpLocked) return { success: false as const, error: mcpLocked }
+      if (mcpLock?.error) return { success: false as const, error: mcpLock.error }
+      hoursWarning = mcpLock?.warning ?? null
     }
 
     const data: Record<string, unknown> = {}
@@ -2084,7 +2093,12 @@ export async function updateTimeEntry(input: {
     if (input.hours !== undefined) data.hours = input.hours
 
     const updated = await payload.update({ collection: 'retainer-time-entries', id: input.id, data: data as any, depth: 0 })
-    return { success: true as const, id: input.id, entry: updated as unknown as TimeEntryDoc }
+    return {
+      success: true as const,
+      id: input.id,
+      entry: updated as unknown as TimeEntryDoc,
+      ...(hoursWarning ? { warning: hoursWarning } : {}),
+    }
   } catch (error) {
     console.error('[updateTimeEntry]', error)
     return { success: false as const, error: publicErrorMessage(error, 'Failed to update entry') }

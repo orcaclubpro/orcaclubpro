@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { mcpDraftLockError, mcpLoggedHoursLockError, retainerOwnershipError } from './writeGuards'
+import { mcpDraftLockError, mcpLoggedHoursCheck, retainerOwnershipError, UNBILLED_HOURS_WARNING } from './writeGuards'
 
 describe('retainerOwnershipError: entries land only on the named client retainer', () => {
   test('missing retainer is refused (logHours wording kept)', () => {
@@ -25,39 +25,53 @@ describe('retainerOwnershipError: entries land only on the named client retainer
 const anchor = '2026-07-10T00:00:00.000Z'
 const now = '2026-11-24T18:00:00.000Z' // current cycle: Nov 10 – Dec 9, 2026
 
-describe('mcpLoggedHoursLockError: MCP hours stay in the current, unbilled cycle (audit 2026-11-24)', () => {
-  test('a date in the current cycle with no arrears invoice passes', () => {
-    expect(
-      mcpLoggedHoursLockError({ anchor, now, dates: ['2026-11-12T12:00:00.000Z'], invoicedCycleStarts: ['2026-11-10T00:00:00.000Z'] }),
-    ).toBeNull() // the order for THIS cycle (billed in advance) does not lock its hours
+describe('mcpLoggedHoursCheck: MCP hours stay in the current cycle until its invoice is paid (rule #4)', () => {
+  const arrears = (status: string) => [{ retainerCycleStart: '2026-12-10T00:00:00.000Z', status }]
+  const inCycle = ['2026-11-20T12:00:00.000Z']
+
+  test('no order: allowed, no warning', () => {
+    expect(mcpLoggedHoursCheck({ anchor, now, dates: inCycle, orders: [] })).toEqual({ error: null, warning: null })
   })
 
-  test('back-dating into an earlier cycle is refused', () => {
+  test("this cycle's own (in-advance) order does not count, whatever its status", () => {
     expect(
-      mcpLoggedHoursLockError({ anchor, now, dates: ['2026-11-09T12:00:00.000Z'], invoicedCycleStarts: [] }),
-    ).toMatch(/not the current one/)
+      mcpLoggedHoursCheck({ anchor, now, dates: inCycle, orders: [{ retainerCycleStart: '2026-11-10T00:00:00.000Z', status: 'paid' }] }),
+    ).toEqual({ error: null, warning: null })
   })
 
-  test('a future-cycle date is refused', () => {
-    expect(
-      mcpLoggedHoursLockError({ anchor, now, dates: ['2026-12-10T12:00:00.000Z'], invoicedCycleStarts: [] }),
-    ).toMatch(/not the current one/)
+  test('arrears invoice sent but unpaid: allowed, with the not-on-the-invoice warning', () => {
+    expect(mcpLoggedHoursCheck({ anchor, now, dates: inCycle, orders: arrears('pending') })).toEqual({
+      error: null,
+      warning: UNBILLED_HOURS_WARNING,
+    })
   })
 
-  test("once next month's invoice exists, the current cycle's hours are locked", () => {
-    expect(
-      mcpLoggedHoursLockError({ anchor, now, dates: ['2026-11-20T12:00:00.000Z'], invoicedCycleStarts: ['2026-12-10T00:00:00.000Z'] }),
-    ).toMatch(/already invoiced/)
+  test('arrears invoice paid: refused', () => {
+    const r = mcpLoggedHoursCheck({ anchor, now, dates: inCycle, orders: arrears('paid') })
+    expect(r.error).toMatch(/is paid/)
+    expect(r.warning).toBeNull()
+  })
+
+  test('arrears invoice voided / cancelled: not paid, allowed without a warning', () => {
+    expect(mcpLoggedHoursCheck({ anchor, now, dates: inCycle, orders: arrears('cancelled') })).toEqual({
+      error: null,
+      warning: null,
+    })
+  })
+
+  test('a voided order plus a paid reissue locks', () => {
+    const orders = [...arrears('cancelled'), ...arrears('paid')]
+    expect(mcpLoggedHoursCheck({ anchor, now, dates: inCycle, orders }).error).toMatch(/is paid/)
+  })
+
+  test('back-dating or future-dating is refused regardless of orders', () => {
+    expect(mcpLoggedHoursCheck({ anchor, now, dates: ['2026-11-09T12:00:00.000Z'], orders: [] }).error).toMatch(/not the current one/)
+    expect(mcpLoggedHoursCheck({ anchor, now, dates: ['2026-12-10T12:00:00.000Z'], orders: [] }).error).toMatch(/not the current one/)
   })
 
   test('an edit is judged on both its old and new date', () => {
     expect(
-      mcpLoggedHoursLockError({
-        anchor,
-        now,
-        dates: ['2026-10-15T12:00:00.000Z', '2026-11-15T12:00:00.000Z'],
-        invoicedCycleStarts: [],
-      }),
+      mcpLoggedHoursCheck({ anchor, now, dates: ['2026-10-15T12:00:00.000Z', '2026-11-15T12:00:00.000Z'], orders: [] }).error,
     ).toMatch(/2026-10-15/)
   })
 })
