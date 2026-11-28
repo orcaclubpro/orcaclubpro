@@ -17,6 +17,10 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { startAuthentication } from '@simplewebauthn/browser'
+import { Cinzel_Decorative } from 'next/font/google'
+
+// ORCACLUB wordmark: Cinzel Decorative 700, all white (CLAUDE.md Styling).
+const gothic = Cinzel_Decorative({ weight: '700', subsets: ['latin'] })
 
 export default function CustomLogin() {
   const router = useRouter()
@@ -196,23 +200,40 @@ export default function CustomLogin() {
   return (
     <div className="login-container">
       <style jsx>{`
+        /* Payload renders a custom login view inside its minimal template, whose
+           wrapper is capped at 480px (.template-minimal__wrap). The page escapes it
+           as a fixed, viewport-filling layer, so the background spans the whole
+           screen and the card centres in it at any width. */
         .login-container {
-          min-height: 100vh;
+          position: fixed;
+          inset: 0;
+          z-index: 1;
+          overflow-y: auto;
           display: flex;
-          align-items: center;
-          justify-content: center;
-          background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
-          padding: 2rem;
+          flex-direction: column;
+          padding: 24px 16px;
+          box-sizing: border-box;
+          background-color: #000000;
+          background-image:
+            radial-gradient(ellipse 60% 45% at 50% 0%, rgba(103, 232, 249, 0.10), transparent 70%),
+            radial-gradient(ellipse 50% 40% at 50% 100%, rgba(59, 130, 246, 0.06), transparent 70%);
+        }
+
+        .login-container *,
+        .login-container *::before,
+        .login-container *::after {
+          box-sizing: border-box;
         }
 
         .login-card {
-          background: #1a1a1a;
-          border: 1px solid #67e8f9;
-          border-radius: 12px;
-          padding: 3rem;
-          max-width: 420px;
+          margin: auto;
           width: 100%;
-          box-shadow: 0 0 40px rgba(103, 232, 249, 0.1);
+          max-width: 420px;
+          background: rgba(10, 10, 10, 0.92);
+          border: 1px solid rgba(103, 232, 249, 0.25);
+          border-radius: 16px;
+          padding: clamp(1.5rem, 6vw, 2.75rem);
+          box-shadow: 0 0 60px rgba(103, 232, 249, 0.08), 0 20px 40px rgba(0, 0, 0, 0.6);
         }
 
         .login-header {
@@ -221,17 +242,11 @@ export default function CustomLogin() {
         }
 
         .brand {
-          font-size: 28px;
-          font-weight: bold;
+          font-size: clamp(26px, 7vw, 32px);
+          letter-spacing: 0.02em;
           color: #ffffff;
-          margin-bottom: 0.5rem;
-        }
-
-        .gradient-text {
-          background: linear-gradient(45deg, #67e8f9, #3b82f6);
-          background-clip: text;
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
+          line-height: 1.2;
+          margin-bottom: 0.25rem;
         }
 
         .subtitle {
@@ -293,7 +308,7 @@ export default function CustomLogin() {
         .submit-button {
           width: 100%;
           padding: 0.875rem;
-          background: linear-gradient(90deg, #67e8f9, #3b82f6);
+          background: #67e8f9;
           border: none;
           border-radius: 8px;
           color: #000000;
@@ -304,8 +319,9 @@ export default function CustomLogin() {
         }
 
         .submit-button:hover {
+          background: #a5f3fc;
           transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(103, 232, 249, 0.3);
+          box-shadow: 0 4px 16px rgba(103, 232, 249, 0.3);
         }
 
         .submit-button:disabled {
@@ -411,9 +427,7 @@ export default function CustomLogin() {
 
       <div className="login-card">
         <div className="login-header">
-          <div className="brand">
-            ORCA<span className="gradient-text">CLUB</span>
-          </div>
+          <div className={`brand ${gothic.className}`}>ORCACLUB</div>
           <div className="subtitle">
             {step === 'credentials' && 'Admin Login'}
             {step === 'code' && 'Enter Verification Code'}
