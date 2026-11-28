@@ -365,6 +365,8 @@ export function CommandConsole({ username }: CommandConsoleProps) {
   // It only cycles stations once the console is already open — see the handler below.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // A view that consumed the key (e.g. TasksView priority keys) already claimed it.
+      if (e.defaultPrevented) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (isTypingTarget(e.target)) return
       if (e.key === 'l' || e.key === 'L') {

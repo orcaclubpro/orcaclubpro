@@ -3,6 +3,7 @@
 import { useState, useEffect, useTransition, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { Check, Zap, Maximize2, Minimize2, X, Pencil, Plus, Loader2, ChevronRight, ChevronDown, Target, AlignLeft, Calendar } from 'lucide-react'
 import {
   Select,
@@ -1737,7 +1738,12 @@ function TaskBoard({
   optimisticPrioritySetRef.current = setOptimisticPriority
 
   useEffect(() => {
+    // Capture phase on window runs before CommandConsole's document listener, so a
+    // key this view consumes (L/M/H/U with tasks selected) never opens the console.
+    // With nothing selected the key falls through and L/M still launch the console.
     const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
       // Covers the open-listbox case too — a Radix popover drives the keyboard.
       if (isTypingTarget(e.target)) return
       const allActiveIds = new Set([...activeTaskIdsARef.current, ...activeTaskIdsBRef.current])
@@ -1751,23 +1757,41 @@ function TaskBoard({
         : null
       if (!priority) return
       e.preventDefault()
+      e.stopPropagation()
       const ids = Array.from(allActiveIds)
-      optimisticPrioritySetRef.current((prev) => {
-        const m = new Map(prev)
-        for (const id of ids) m.set(id, priority)
-        return m
-      })
-      Promise.all(ids.map((taskId) => updateTask({ taskId, data: { priority: priority as Priority } }))).then(() => {
+      const clearOptimistic = () =>
         optimisticPrioritySetRef.current((prev) => {
           const m = new Map(prev)
           for (const id of ids) m.delete(id)
           return m
         })
-        router.refresh()
+      optimisticPrioritySetRef.current((prev) => {
+        const m = new Map(prev)
+        for (const id of ids) m.set(id, priority)
+        return m
       })
+      Promise.all(ids.map((taskId) => updateTask({ taskId, data: { priority: priority as Priority } })))
+        .then((results) => {
+          const failed = results.filter((r) => !r?.success).length
+          if (failed > 0) {
+            toast.error(
+              failed === ids.length
+                ? 'Could not update priority.'
+                : `Could not update priority on ${failed} of ${ids.length} tasks.`,
+            )
+          }
+          clearOptimistic()
+          router.refresh()
+        })
+        .catch(() => {
+          // Revert: drop the optimistic value so the server's priority shows again.
+          clearOptimistic()
+          toast.error('Could not update priority. Check your connection and try again.')
+          router.refresh()
+        })
     }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+    window.addEventListener('keydown', handler, { capture: true })
+    return () => window.removeEventListener('keydown', handler, { capture: true })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -1835,10 +1859,17 @@ function TaskBoard({
 
   const handlePriorityChange = (task: any, priority: Priority) => {
     setOptimisticPriority((prev) => new Map(prev).set(task.id, priority))
-    updateTask({ taskId: task.id, data: { priority } }).then(() => {
-      setOptimisticPriority((prev) => { const m = new Map(prev); m.delete(task.id); return m })
-      router.refresh()
-    })
+    const clear = () => setOptimisticPriority((prev) => { const m = new Map(prev); m.delete(task.id); return m })
+    updateTask({ taskId: task.id, data: { priority } })
+      .then((res) => {
+        if (!res?.success) toast.error('Could not update priority.')
+        clear()
+        router.refresh()
+      })
+      .catch(() => {
+        clear()
+        toast.error('Could not update priority. Check your connection and try again.')
+      })
   }
 
   const columnProps = {
