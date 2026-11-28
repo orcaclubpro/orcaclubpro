@@ -37,6 +37,26 @@ import { getPackageRecapModel } from '@/actions/packageWork'
 import { nextOrderNumber } from '@/lib/payload/utils/orderNumber'
 import { normalizeSowItems } from '@/lib/sow/clauses'
 import { markDocumentSent } from '@/lib/documents/status'
+import { accountScopeWhere } from '@/lib/auth/staffScope'
+import { isMcpRequest } from '@/lib/payload/access/mcpMoney'
+
+/**
+ * A proposal that has really gone to the client — emailed, scheduled to Stripe,
+ * or invoiced — is no longer a draft. These send points never promoted it, so
+ * most sent proposals still read `draft` (and the client portal can't tell an
+ * unsent draft from a live proposal). Only `draft` moves; `accepted`/`archived`
+ * are left alone. Skipped under the MCP marker: `status` is a money field there.
+ * Non-fatal — the send already happened.
+ */
+async function promoteDraftToSent(payload: Awaited<ReturnType<typeof getPayload>>, pkg: any) {
+  if (!pkg?.id || pkg.type !== 'proposal' || pkg.status !== 'draft') return
+  if (isMcpRequest(null)) return
+  try {
+    await payload.update({ collection: 'packages', id: pkg.id, data: { status: 'sent' } as any })
+  } catch (err) {
+    console.error('[promoteDraftToSent]', pkg.id, err)
+  }
+}
 
 const APP_BASE = process.env.NEXT_PUBLIC_SERVER_URL ?? 'https://app.orcaclub.pro'
 
@@ -598,11 +618,16 @@ export async function getClientAccountsList() {
 
     const payload = await getPayload({ config })
 
+    // Admin / MCP: every account. `user`: only accounts they're assigned to.
+    const scope = await accountScopeWhere(payload, user, 'id')
+
     const { docs } = await payload.find({
       collection: 'client-accounts',
+      ...(scope ? { where: scope as any } : {}),
       depth: 0,
       sort: 'name',
       limit: 200,
+      select: { name: true, company: true },
     })
 
     return {
@@ -981,6 +1006,9 @@ export async function createOrderFromPackage(
     } catch (e) {
       console.error('[createOrderFromPackage] Failed to update payment schedule:', e)
     }
+
+    // Invoiced against this proposal → it has been sent.
+    await promoteDraftToSent(payload, pkg)
 
     revalidatePath(`/u/${user.username}/clients`)
 
@@ -1859,6 +1887,9 @@ export async function pushPackageSchedule(packageId: string, paymentConfigId?: s
       if (invoiceUrl) invoiceUrls.push(invoiceUrl)
     }
 
+    // The schedule went out as Stripe invoices → the proposal has been sent.
+    await promoteDraftToSent(payload, pkg)
+
     revalidatePath(`/u/${user.username}/clients`)
     return { success: true, invoiceUrls, count: pendingEntries.length }
   } catch (error) {
@@ -2269,6 +2300,7 @@ export async function sendProposalEmail(
             ? String(linkedSow.id)
             : null
         await markDocumentSent(payload, sowFileId)
+        await promoteDraftToSent(payload, pkg)
       }
 
       return sowResult
@@ -2277,7 +2309,7 @@ export async function sendProposalEmail(
     if (sendAs === 'invoice') {
       // Straight invoice copy — no Order or Stripe invoice is created.
       const totalDue = totalOneTime > 0 ? totalOneTime : totalMonthly + totalAnnual
-      return await sendInvoiceCopyToAddresses(payload, {
+      const invoiceResult = await sendInvoiceCopyToAddresses(payload, {
         orderNumber: ref,
         customerName: bt.name ?? undefined,
         customerEmail: bt.email ?? validEmails[0],
@@ -2296,6 +2328,8 @@ export async function sendProposalEmail(
         packageName: pkg.name,
         proposalPrintUrl,
       }, validEmails, attachments)
+      if ((invoiceResult as any)?.sent > 0) await promoteDraftToSent(payload, pkg)
+      return invoiceResult
     }
 
     const result = await sendProposalEmailToAddresses(payload, {
@@ -2330,6 +2364,7 @@ export async function sendProposalEmail(
       recipientEmail: validEmails[0],
     }, validEmails, attachments)
 
+    if (result.sent > 0) await promoteDraftToSent(payload, pkg)
     return result
   } catch (error) {
     console.error('[sendProposalEmail]', error)
