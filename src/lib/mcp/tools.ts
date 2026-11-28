@@ -68,6 +68,8 @@ import { ACTOR, normalizeActor } from '@/lib/mcp/actor'
 import { checkWriteInput, milestoneRef, prepareSowSave } from '@/lib/mcp/writeGuard'
 import { runAsMcp } from '@/lib/payload/access/mcpMoney'
 import { recordAgentWrite, targetIdOf } from '@/lib/mcp/audit'
+import { isWriteTool } from '@/lib/mcp/writeGuard'
+import { GENERIC_TOOL_ERROR, isCallerFacingError } from '@/lib/mcp/publicError'
 import { sanitizeToolOutput } from '@/lib/mcp/sanitize'
 import { CUSTOM_LINE_BLOCKED } from '@/lib/payload/fields/catalogLinePrice'
 
@@ -90,11 +92,20 @@ export function text(value: unknown, isError = false): ToolResult {
   }
 }
 
+/** A thrown error as tool output: caller-facing (4xx) messages pass, anything else is logged and generic (#13). */
+function thrownError(tool: string, error: unknown): ToolResult {
+  if (isCallerFacingError(error)) return text({ error: error.message }, true)
+  console.error(`[mcp] ${tool} threw:`, error)
+  return text({ error: GENERIC_TOOL_ERROR }, true)
+}
+
 /**
  * Adapt an action's `{ success, ... }` envelope to an MCP result. A failed action is
  * surfaced as `isError` with its own message rather than thrown, so the agent can read
  * the reason ("No active retainer cycle to recap") and choose a different move instead
- * of seeing an opaque transport failure.
+ * of seeing an opaque transport failure. The actions' catch blocks already turn
+ * unexpected exceptions into a generic line under MCP (publicErrorMessage); an
+ * exception that escapes an action is handled the same way here.
  */
 async function run<T extends { success: boolean; error?: string }>(fn: () => Promise<T>): Promise<ToolResult> {
   try {
@@ -104,14 +115,19 @@ async function run<T extends { success: boolean; error?: string }>(fn: () => Pro
     if (!res?.success) return text({ error: res?.error ?? 'Action failed' }, true)
     return text(res)
   } catch (error) {
-    return text({ error: error instanceof Error ? error.message : 'Unexpected error' }, true)
+    return thrownError('tool', error)
   }
 }
+
+/** First line of an error result, for the audit row. */
+const resultError = (res: ToolResult): string | null => (res.isError ? (res.content[0]?.text ?? 'error') : null)
 
 /**
  * Wrap a write tool: require `actor`, enforce the field allowlist and the
  * price/Stripe read-only rule (see writeGuard.ts), run the action without
- * `actor`, and record one `agent-write` activity row either way.
+ * `actor`, and record one `agent-write` activity row either way. The row is
+ * written in a `finally`, so a handler that throws outside `run()` (save_sow's
+ * pre-read, project_create's scope check) is still recorded (#6).
  */
 function guardedWrite<I extends Record<string, unknown>>(
   tool: string,
@@ -129,16 +145,63 @@ function guardedWrite<I extends Record<string, unknown>>(
       await recordAgentWrite({ actor, tool, ok: false, targetId: targetIdOf(rest), error: check.error })
       return text({ error: check.error }, true)
     }
-    const res = await handler(rest as unknown as I, actor)
-    await recordAgentWrite({
-      actor,
-      tool,
-      ok: !res.isError,
-      targetId: targetIdOf(rest),
-      error: res.isError ? res.content[0]?.text : null,
-    })
-    return res
+    let res: ToolResult = text({ error: GENERIC_TOOL_ERROR }, true)
+    try {
+      res = await handler(rest as unknown as I, actor)
+      return res
+    } catch (error) {
+      res = thrownError(tool, error)
+      return res
+    } finally {
+      await recordAgentWrite({ actor, tool, ok: !res.isError, targetId: targetIdOf(rest), error: resultError(res) })
+    }
   })
+}
+
+/**
+ * Input schemas of the registered write tools, by name. The MCP SDK validates a
+ * call against its schema before our handler runs, so a schema rejection never
+ * reaches `guardedWrite`; `auditRejectedWriteCalls` (called by the route with the
+ * request body) re-checks write calls against these and records the rejected
+ * ones as `agent-write` rows (#6).
+ */
+const writeInputSchemas = new Map<string, z.ZodType>()
+
+type RpcMessage = { method?: unknown; params?: { name?: unknown; arguments?: unknown } }
+
+/**
+ * Record an `agent-write` row (ok: false) for every write-tool call in a JSON-RPC
+ * body whose arguments fail the tool's input schema. Never throws.
+ */
+export async function auditRejectedWriteCalls(body: unknown): Promise<void> {
+  try {
+    const messages = (Array.isArray(body) ? body : [body]) as RpcMessage[]
+    for (const m of messages) {
+      if (!m || m.method !== 'tools/call' || typeof m.params?.name !== 'string') continue
+      const tool = m.params.name
+      const schema = writeInputSchemas.get(tool)
+      if (!schema) continue
+      const args = (m.params.arguments ?? {}) as Record<string, unknown>
+      const parsed = schema.safeParse(args)
+      if (parsed.success) continue
+      const rawActor = normalizeActor(typeof args === 'object' && args ? args.actor : undefined)
+      const actor = typeof rawActor === 'string' && rawActor ? rawActor.slice(0, 64) : 'unknown'
+      const issues = parsed.error.issues
+        .slice(0, 5)
+        .map((i) => `${i.path.join('.') || '(input)'}: ${i.message}`)
+        .join('; ')
+      console.warn(`[mcp] ${tool} input rejected (${actor}): ${issues}`)
+      await recordAgentWrite({
+        actor,
+        tool,
+        ok: false,
+        targetId: args && typeof args === 'object' ? targetIdOf(args) : null,
+        error: `input validation: ${issues}`,
+      })
+    }
+  } catch (error) {
+    console.error('[mcp] auditRejectedWriteCalls failed', error)
+  }
 }
 
 /** Input schema for a write tool: its own fields plus a required `actor`; unknown keys are rejected. */
@@ -193,9 +256,15 @@ const RECAP_NARRATIVE = z.object({
 // ── Registration ────────────────────────────────────────────────────────────────
 
 export function registerOrcaclubTools(server: McpServer): void {
+  // Same as server.registerTool, plus: remember each write tool's input schema (auditRejectedWriteCalls).
+  const registerTool = ((name: string, config: { inputSchema?: unknown }, cb: unknown) => {
+    if (isWriteTool(name) && config.inputSchema instanceof z.ZodType) writeInputSchemas.set(name, config.inputSchema)
+    return (server.registerTool as (...args: unknown[]) => unknown)(name, config, cb)
+  }) as McpServer['registerTool']
+
   // ── Context ───────────────────────────────────────────────────────────────────
 
-  server.registerTool(
+  registerTool(
     'list_clients',
     {
       title: 'List client accounts',
@@ -205,7 +274,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async () => run(() => getClientAccountsList()),
   )
 
-  server.registerTool(
+  registerTool(
     'get_retainer_portfolio',
     {
       title: 'Retainer portfolio',
@@ -217,7 +286,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async () => run(() => getRetainerPortfolio()),
   )
 
-  server.registerTool(
+  registerTool(
     'get_retainer_summary',
     {
       title: 'Retainer cycle detail',
@@ -237,7 +306,7 @@ export function registerOrcaclubTools(server: McpServer): void {
 
   // ── Reporting ─────────────────────────────────────────────────────────────────
 
-  server.registerTool(
+  registerTool(
     'get_recap_draft',
     {
       title: 'Get recap draft',
@@ -255,7 +324,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async ({ clientAccountId, ref }) => run(() => getRecapModel(clientAccountId, ref)),
   )
 
-  server.registerTool(
+  registerTool(
     'save_recap_draft',
     {
       title: 'Save recap draft',
@@ -281,7 +350,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     ),
   )
 
-  server.registerTool(
+  registerTool(
     'get_scope_recap',
     {
       title: 'Get scope recap',
@@ -295,7 +364,7 @@ export function registerOrcaclubTools(server: McpServer): void {
 
   // ── Work logs ─────────────────────────────────────────────────────────────────
 
-  server.registerTool(
+  registerTool(
     'log_work',
     {
       title: 'Log completed hours',
@@ -318,7 +387,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     guardedWrite('log_work', async (input, actor) => run(() => logHours({ ...input, actor }))),
   )
 
-  server.registerTool(
+  registerTool(
     'create_draft_entry',
     {
       title: 'Plan work (draft entry)',
@@ -339,7 +408,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     guardedWrite('create_draft_entry', async (input) => run(() => createDraft(input))),
   )
 
-  server.registerTool(
+  registerTool(
     'update_time_entry',
     {
       title: 'Edit a time entry',
@@ -363,7 +432,7 @@ export function registerOrcaclubTools(server: McpServer): void {
 
   // ── Packages & SOW ────────────────────────────────────────────────────────────
 
-  server.registerTool(
+  registerTool(
     'list_packages',
     {
       title: 'List packages',
@@ -375,7 +444,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async ({ clientId }) => run(() => getPackages({ clientId })),
   )
 
-  server.registerTool(
+  registerTool(
     'list_service_items',
     {
       title: 'List service catalog items',
@@ -389,7 +458,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async ({ includeArchived }) => run(() => listServiceItems({ includeArchived })),
   )
 
-  server.registerTool(
+  registerTool(
     'create_package',
     {
       title: 'Create a package template',
@@ -441,7 +510,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     }),
   )
 
-  server.registerTool(
+  registerTool(
     'get_sow_draft',
     {
       title: 'Get SOW draft',
@@ -454,7 +523,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async ({ packageId }) => run(() => getPackageSowDraft(packageId)),
   )
 
-  server.registerTool(
+  registerTool(
     'save_sow',
     {
       title: 'Save SOW',
@@ -483,7 +552,7 @@ export function registerOrcaclubTools(server: McpServer): void {
 
   // ── Projects ──────────────────────────────────────────────────────────────────
 
-  server.registerTool(
+  registerTool(
     'project_create',
     {
       title: 'Create a project',
@@ -518,7 +587,7 @@ export function registerOrcaclubTools(server: McpServer): void {
 
   const MILESTONE_ID = z.string().min(1).describe('Milestone row id, from get_project_progress milestones[].id.')
 
-  server.registerTool(
+  registerTool(
     'create_milestone',
     {
       title: 'Create a project milestone',
@@ -535,7 +604,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     ),
   )
 
-  server.registerTool(
+  registerTool(
     'update_milestone',
     {
       title: 'Update a project milestone',
@@ -560,7 +629,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     }),
   )
 
-  server.registerTool(
+  registerTool(
     'toggle_milestone',
     {
       title: 'Toggle milestone completion',
@@ -642,7 +711,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     changes: z.array(NOTE).optional().describe('Seed change lines (later: automatic + task_add_items).'),
   }
 
-  server.registerTool(
+  registerTool(
     'task_create',
     {
       title: 'Create a task',
@@ -674,7 +743,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     guardedWrite('task_create', async (input, actor) => run(() => createTrackedTask({ ...input, actor }))),
   )
 
-  server.registerTool(
+  registerTool(
     'task_update',
     {
       title: 'Update a task',
@@ -709,7 +778,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     guardedWrite('task_update', async (input, actor) => run(() => updateTrackedTask({ ...input, actor }))),
   )
 
-  server.registerTool(
+  registerTool(
     'task_add_items',
     {
       title: 'Add, edit, drop or reorder task items',
@@ -759,7 +828,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     guardedWrite('task_add_items', async (input, actor) => run(() => addTaskItems({ ...input, actor }))),
   )
 
-  server.registerTool(
+  registerTool(
     'my_work',
     {
       title: 'My work',
@@ -778,7 +847,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async (input) => run(() => myWork(input)),
   )
 
-  server.registerTool(
+  registerTool(
     'task_claim',
     {
       title: 'Claim a task',
@@ -795,7 +864,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     guardedWrite('task_claim', async (input, actor) => run(() => claimTrackedTask({ ...input, actor }))),
   )
 
-  server.registerTool(
+  registerTool(
     'task_list',
     {
       title: 'List tasks',
@@ -839,7 +908,7 @@ export function registerOrcaclubTools(server: McpServer): void {
       ),
   )
 
-  server.registerTool(
+  registerTool(
     'task_get',
     {
       title: 'Get a task',
@@ -862,7 +931,7 @@ export function registerOrcaclubTools(server: McpServer): void {
   )
 
   // Cards DB (CARDS_DATABASE_URI). Unset: { enabled: false } and empty results, not an error.
-  server.registerTool(
+  registerTool(
     'card_get',
     {
       title: 'Get a request card',
@@ -875,7 +944,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async (input) => run(() => getCard(input)),
   )
 
-  server.registerTool(
+  registerTool(
     'card_list',
     {
       title: 'List request cards for a task',
@@ -902,11 +971,11 @@ export function registerOrcaclubTools(server: McpServer): void {
           }
         : text({ error: r.error }, true)
     } catch (error) {
-      return text({ error: error instanceof Error ? error.message : 'Unexpected error' }, true)
+      return thrownError('ops view', error)
     }
   }
 
-  server.registerTool(
+  registerTool(
     'ops_my_queue',
     {
       title: "A bot's Carbonara queue (Fedora mirror)",
@@ -919,7 +988,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async ({ bot }) => opsView(() => readOpsView('my_queue', bot)),
   )
 
-  server.registerTool(
+  registerTool(
     'ops_card_get',
     {
       title: 'A Carbonara card (Fedora mirror)',
@@ -931,7 +1000,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async ({ card }) => opsView(() => readOpsView('card_get', card)),
   )
 
-  server.registerTool(
+  registerTool(
     'ops_waiting_on_chance',
     {
       title: 'Cards waiting on Chance (Fedora mirror)',
@@ -941,7 +1010,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async () => opsView(() => readOpsView('waiting_on_chance')),
   )
 
-  server.registerTool(
+  registerTool(
     'ops_machine_busy',
     {
       title: 'What Fedora is running (Fedora mirror)',
@@ -953,7 +1022,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async () => opsView(() => readOpsView('machine_busy')),
   )
 
-  server.registerTool(
+  registerTool(
     'task_events',
     {
       title: 'List task progress events',
@@ -971,7 +1040,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async (input) => run(() => listTaskEvents(input)),
   )
 
-  server.registerTool(
+  registerTool(
     'list_projects',
     {
       title: 'List projects',
@@ -995,7 +1064,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async (input) => run(() => listProjects(input)),
   )
 
-  server.registerTool(
+  registerTool(
     'get_package',
     {
       title: 'Get package progress',
@@ -1007,7 +1076,7 @@ export function registerOrcaclubTools(server: McpServer): void {
     async ({ packageId }) => run(() => getPackageOverview(packageId)),
   )
 
-  server.registerTool(
+  registerTool(
     'get_project_progress',
     {
       title: 'Get project progress',
@@ -1022,7 +1091,7 @@ export function registerOrcaclubTools(server: McpServer): void {
 
   // ── Per-client digest (plan step 3, feature #8) ──────────────────────────────
 
-  server.registerTool(
+  registerTool(
     'client_status',
     {
       title: 'Client status digest',
@@ -1056,7 +1125,7 @@ export function registerOrcaclubTools(server: McpServer): void {
 
   // ── Draft documents (plan step 6) ─────────────────────────────────────────────
 
-  server.registerTool(
+  registerTool(
     'get_draft_pdf',
     {
       title: 'Render a draft document (PDF)',

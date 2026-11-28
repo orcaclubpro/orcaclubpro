@@ -20,6 +20,7 @@ import { computeProgress, type Progress } from '@/lib/tasks/progress'
 import { lexicalToPlainText, plainTextToLexical } from '@/lib/tasks/richText'
 import { claimFilter, claimKind, claimRefusal, claimUpdate, isTaskId } from '@/lib/tasks/claim'
 import { taskAdminUrl } from '@/lib/tasks/url'
+import { publicErrorMessage } from '@/lib/mcp/publicError'
 import { trackedUpdateError } from '@/lib/tasks/qaGate'
 import {
   cardsEnabled,
@@ -71,7 +72,8 @@ const fail = (error: string): Fail => ({ success: false, error })
 const idOf = (v: unknown): string | null =>
   v == null ? null : typeof v === 'object' ? (((v as { id?: unknown }).id as string | undefined) ?? null) : String(v)
 
-const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Unexpected error')
+/** Caller-facing (4xx) messages pass; anything else is generic under MCP (src/lib/mcp/publicError.ts). */
+const errorMessage = (e: unknown) => publicErrorMessage(e, 'Unexpected error')
 
 /** Plain ids for the cards DB, from a task loaded at depth 1. */
 const taskRefs = (t: Record<string, any>): TaskRefs => ({

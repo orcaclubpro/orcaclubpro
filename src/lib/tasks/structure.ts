@@ -71,7 +71,10 @@ export const rowId = () =>
 const clean = (s: unknown) => (typeof s === 'string' ? s.trim() : '')
 const opt = (s: unknown) => clean(s) || null
 
-export class StructureError extends Error {}
+/** A refused structured-field edit; `status` 400 marks the message as caller-facing (src/lib/mcp/publicError.ts). */
+export class StructureError extends Error {
+  status = 400
+}
 
 function need(value: unknown, what: string, max: number): string {
   const v = clean(value)

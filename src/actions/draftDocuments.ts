@@ -25,6 +25,7 @@
 import { createHash } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '@payload-config'
+import { publicErrorMessage } from '@/lib/mcp/publicError'
 
 import { getCurrentUser } from '@/actions/auth'
 import { getPackageSowDraft } from '@/actions/packages'
@@ -163,6 +164,6 @@ export async function getDraftPdf(input: DraftInput): Promise<DraftResult | Fail
       ...(input.includeBytes ? { base64: Buffer.from(stamped).toString('base64') } : {}),
     }
   } catch (e) {
-    return fail(e instanceof Error ? e.message : 'Draft generation failed')
+    return fail(publicErrorMessage(e, 'Draft generation failed'))
   }
 }

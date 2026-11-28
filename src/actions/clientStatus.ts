@@ -13,6 +13,7 @@
 import { getPayload } from 'payload'
 import type { Where } from 'payload'
 import config from '@payload-config'
+import { publicErrorMessage } from '@/lib/mcp/publicError'
 
 import { getCurrentUser } from '@/actions/auth'
 import { getRetainerPortfolio } from '@/actions/retainers'
@@ -339,6 +340,6 @@ export async function getClientStatus(input: {
 
     return { success: true, generatedAt, ...digest, clients: rows, recentWork, retainerError }
   } catch (e) {
-    return fail(e instanceof Error ? e.message : 'Unexpected error')
+    return fail(publicErrorMessage(e, 'Unexpected error'))
   }
 }

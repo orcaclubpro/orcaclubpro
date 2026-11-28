@@ -3,6 +3,7 @@
 import { getCurrentUser } from '@/actions/auth'
 import { getPayload } from 'payload'
 import config from '@payload-config'
+import { publicErrorMessage } from '@/lib/mcp/publicError'
 import { revalidatePath } from 'next/cache'
 import type { Project } from '@/types/payload-types'
 
@@ -64,7 +65,7 @@ export async function createProject({
     console.error('[createProject]', error)
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to create project',
+      error: publicErrorMessage(error, 'Failed to create project'),
     }
   }
 }
@@ -127,7 +128,7 @@ export async function createMilestone({
     console.error('[createMilestone]', error)
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to create milestone',
+      error: publicErrorMessage(error, 'Failed to create milestone'),
     }
   }
 }
@@ -206,7 +207,7 @@ export async function toggleMilestoneCompletion({
     console.error('[toggleMilestoneCompletion]', error)
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to toggle milestone',
+      error: publicErrorMessage(error, 'Failed to toggle milestone'),
     }
   }
 }
@@ -261,7 +262,7 @@ export async function updateMilestone({
     return { success: true, milestone: { id: milestones[milestoneIndex].id ?? null, index: milestoneIndex } }
   } catch (error) {
     console.error('[updateMilestone]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to update milestone' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to update milestone') }
   }
 }
 
@@ -297,7 +298,7 @@ export async function deleteMilestone({
     return { success: true }
   } catch (error) {
     console.error('[deleteMilestone]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to delete milestone' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to delete milestone') }
   }
 }
 
@@ -316,7 +317,7 @@ export async function deleteProject({ projectId }: { projectId: string }) {
     console.error('[deleteProject]', error)
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to delete project',
+      error: publicErrorMessage(error, 'Failed to delete project'),
     }
   }
 }
@@ -365,7 +366,7 @@ export async function updateProject({
     console.error('[updateProject]', error)
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to update project',
+      error: publicErrorMessage(error, 'Failed to update project'),
     }
   }
 }

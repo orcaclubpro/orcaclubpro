@@ -3,6 +3,7 @@
 import { getCurrentUser } from '@/actions/auth'
 import { getPayload } from 'payload'
 import config from '@payload-config'
+import { publicErrorMessage } from '@/lib/mcp/publicError'
 import type { SowFormData } from '@/lib/document-generators'
 import type { Package } from '@/types/payload-types'
 import { revalidatePath } from 'next/cache'
@@ -147,7 +148,7 @@ export async function createPackage({
     return { success: true, package: pkg }
   } catch (error) {
     console.error('[createPackage]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create package' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to create package') }
   }
 }
 
@@ -240,7 +241,7 @@ export async function createPackageFromSow(
     return { success: true, id: pkg.id }
   } catch (error) {
     console.error('[createPackageFromSow]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create package' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to create package') }
   }
 }
 
@@ -294,7 +295,7 @@ export async function createSowFromPackage(packageId: string, projectId?: string
     return { success: true, id: doc.id }
   } catch (error) {
     console.error('[createSowFromPackage]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create SOW' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to create SOW') }
   }
 }
 
@@ -507,7 +508,7 @@ export async function assignPackageToClient({
     return { success: true, proposal }
   } catch (error) {
     console.error('[assignPackageToClient]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to assign package' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to assign package') }
   }
 }
 
@@ -533,7 +534,7 @@ export async function getPackages(opts: { clientId?: string } = {}) {
     return { success: true, packages: docs }
   } catch (error) {
     console.error('[getPackages]', error)
-    return { success: false, packages: [] as any[], error: error instanceof Error ? error.message : 'Failed' }
+    return { success: false, packages: [] as any[], error: publicErrorMessage(error, 'Failed') }
   }
 }
 
@@ -607,7 +608,7 @@ export async function updatePackage({
     return { success: true, package: pkg }
   } catch (error) {
     console.error('[updatePackage]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to update package' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to update package') }
   }
 }
 
@@ -640,7 +641,7 @@ export async function getClientAccountsList() {
     }
   } catch (error) {
     console.error('[getClientAccountsList]', error)
-    return { success: false, clients: [] as any[], error: error instanceof Error ? error.message : 'Failed' }
+    return { success: false, clients: [] as any[], error: publicErrorMessage(error, 'Failed') }
   }
 }
 
@@ -654,7 +655,7 @@ export async function deleteProposal(packageId: string) {
     return { success: true }
   } catch (error) {
     console.error('[deleteProposal]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to delete' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to delete') }
   }
 }
 
@@ -689,7 +690,7 @@ export async function getProposalWithTemplate(packageId: string) {
     }
   } catch (error) {
     console.error('[getProposalWithTemplate]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed', templateLineItems: [] as any[], requestedItems: [] as any[] }
+    return { success: false, error: publicErrorMessage(error, 'Failed'), templateLineItems: [] as any[], requestedItems: [] as any[] }
   }
 }
 
@@ -784,7 +785,7 @@ export async function requestPackageLineItem({
     return { success: true, requested: !alreadyRequested }
   } catch (error) {
     console.error('[requestPackageLineItem]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed' }
+    return { success: false, error: publicErrorMessage(error, 'Failed') }
   }
 }
 
@@ -807,7 +808,7 @@ export async function getPackageTemplates() {
     return { success: true, templates: docs }
   } catch (error) {
     console.error('[getPackageTemplates]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to load templates', templates: [] }
+    return { success: false, error: publicErrorMessage(error, 'Failed to load templates'), templates: [] }
   }
 }
 
@@ -1040,7 +1041,7 @@ export async function createOrderFromPackage(
       )
     }
     console.error('[createOrderFromPackage]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create invoice' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to create invoice') }
   }
 }
 
@@ -1090,7 +1091,7 @@ export async function savePaymentSchedule(
     return { success: true, schedule: (updated as any).paymentSchedule ?? [] }
   } catch (error) {
     console.error('[savePaymentSchedule]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to save schedule' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to save schedule') }
   }
 }
 
@@ -1160,7 +1161,7 @@ export async function removeScheduleEntry(packageId: string, entryId: string) {
     return { success: true, schedule: (updated as any).paymentSchedule ?? [] }
   } catch (error) {
     console.error('[removeScheduleEntry]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to remove entry' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to remove entry') }
   }
 }
 
@@ -1263,7 +1264,7 @@ export async function resetScheduleEntry(packageId: string, entryId: string) {
     }
   } catch (error) {
     console.error('[resetScheduleEntry]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to reset entry' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to reset entry') }
   }
 }
 
@@ -1582,7 +1583,7 @@ export async function sendScheduledPayment(
       )
     }
     console.error('[sendScheduledPayment]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to send scheduled payment' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to send scheduled payment') }
   }
 }
 
@@ -1711,7 +1712,7 @@ export async function createPartialInvoiceFromPackage(
       )
     }
     console.error('[createPartialInvoiceFromPackage]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create partial invoice' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to create partial invoice') }
   }
 }
 
@@ -1828,7 +1829,7 @@ export async function savePaymentScheduleOnly(
     return { success: true }
   } catch (error) {
     console.error('[savePaymentScheduleOnly]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to save schedule' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to save schedule') }
   }
 }
 
@@ -1894,7 +1895,7 @@ export async function pushPackageSchedule(packageId: string, paymentConfigId?: s
     return { success: true, invoiceUrls, count: pendingEntries.length }
   } catch (error) {
     console.error('[pushPackageSchedule]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to push schedule' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to push schedule') }
   }
 }
 
@@ -2075,7 +2076,7 @@ export async function acceptPackage(packageId: string) {
     return { success: true, invoiceUrls }
   } catch (error) {
     console.error('[acceptPackage]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to accept package' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to accept package') }
   }
 }
 
@@ -2163,7 +2164,7 @@ export async function emailPackageToSelf(packageId: string) {
     return { success: true }
   } catch (error) {
     console.error('[emailPackageToSelf]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to send email' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to send email') }
   }
 }
 
@@ -2199,7 +2200,7 @@ export async function getPackageBillTo(packageId: string) {
     }
   } catch (error) {
     console.error('[getPackageBillTo]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed') }
   }
 }
 
@@ -2368,7 +2369,7 @@ export async function sendProposalEmail(
     return result
   } catch (error) {
     console.error('[sendProposalEmail]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to send proposal' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to send proposal') }
   }
 }
 
@@ -2433,6 +2434,6 @@ export async function linkScheduleEntriesToOrders(packageId: string) {
     return { success: true, created: unlinked.length }
   } catch (error) {
     console.error('[linkScheduleEntriesToOrders]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to link schedule entries' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to link schedule entries') }
   }
 }

@@ -3,6 +3,7 @@
 import { getCurrentUser } from '@/actions/auth'
 import { getPayload } from 'payload'
 import config from '@payload-config'
+import { publicErrorMessage } from '@/lib/mcp/publicError'
 import { revalidatePath } from 'next/cache'
 import type { ServiceItem } from '@/types/payload-types'
 
@@ -79,7 +80,7 @@ export async function getServiceCatalog() {
     return { success: true, items: docs as ServiceItem[] }
   } catch (error) {
     console.error('[getServiceCatalog]', error)
-    return { success: false, items: [] as ServiceItem[], error: error instanceof Error ? error.message : 'Failed' }
+    return { success: false, items: [] as ServiceItem[], error: publicErrorMessage(error, 'Failed') }
   }
 }
 
@@ -128,7 +129,7 @@ export async function listServiceItems({ includeArchived = false }: { includeArc
     return { success: true, items }
   } catch (error) {
     console.error('[listServiceItems]', error)
-    return { success: false, items: [] as ServiceItemSummary[], error: error instanceof Error ? error.message : 'Failed' }
+    return { success: false, items: [] as ServiceItemSummary[], error: publicErrorMessage(error, 'Failed') }
   }
 }
 
@@ -143,7 +144,7 @@ export async function toggleServiceItemStar(id: string, starred: boolean) {
     return { success: true, starred }
   } catch (error) {
     console.error('[toggleServiceItemStar]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to update' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to update') }
   }
 }
 
@@ -158,7 +159,7 @@ export async function deleteServiceItem(id: string) {
     return { success: true }
   } catch (error) {
     console.error('[deleteServiceItem]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to delete' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to delete') }
   }
 }
 
@@ -195,7 +196,7 @@ export async function createServiceItem(data: {
     return { success: true, item: item as ServiceItem }
   } catch (error) {
     console.error('[createServiceItem]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create service item' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to create service item') }
   }
 }
 
@@ -242,7 +243,7 @@ export async function updateServiceItem(
     return { success: true as const, item: item as ServiceItem }
   } catch (error) {
     console.error('[updateServiceItem]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to update service item' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to update service item') }
   }
 }
 
@@ -329,7 +330,7 @@ export async function getBuilderPackages() {
     return {
       success: false as const,
       packages: [] as BuilderPackageRow[],
-      error: error instanceof Error ? error.message : 'Failed to load packages',
+      error: publicErrorMessage(error, 'Failed to load packages'),
     }
   }
 }
@@ -392,7 +393,7 @@ export async function getPackageForBuilder(packageId: string, mode: 'edit' | 'cl
     }
   } catch (error) {
     console.error('[getPackageForBuilder]', error)
-    return { success: false as const, error: error instanceof Error ? error.message : 'Failed to load package' }
+    return { success: false as const, error: publicErrorMessage(error, 'Failed to load package') }
   }
 }
 
@@ -464,7 +465,7 @@ export async function createProposal(input: {
     return { success: true, id: proposal.id, proposal }
   } catch (error) {
     console.error('[createProposal]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create proposal' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to create proposal') }
   }
 }
 
@@ -527,6 +528,6 @@ export async function updateProposal(input: {
     return { success: true, id: proposal.id, proposal }
   } catch (error) {
     console.error('[updateProposal]', error)
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to update proposal' }
+    return { success: false, error: publicErrorMessage(error, 'Failed to update proposal') }
   }
 }
