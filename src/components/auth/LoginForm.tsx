@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { loginAction } from '@/actions/auth'
 import { Eye, EyeOff, Mail, Lock, Loader2, CheckCircle2, AlertCircle, Fingerprint } from 'lucide-react'
 import { startAuthentication } from '@simplewebauthn/browser'
+import { safeCallbackUrl } from '@/lib/auth/safeRedirect'
 
 export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
   const router = useRouter()
@@ -81,9 +82,7 @@ export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
         setSuccess(true)
 
         const safeFallback = `/u/${result.username}`
-        const redirectPath = callbackUrl && callbackUrl.startsWith('/')
-          ? callbackUrl
-          : safeFallback
+        const redirectPath = safeCallbackUrl(callbackUrl, safeFallback)
 
         setTimeout(() => {
           router.push(redirectPath)
@@ -120,7 +119,7 @@ export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
 
       if (data.success) {
         setSuccess(true)
-        const dest = callbackUrl && callbackUrl.startsWith('/') ? callbackUrl : `/u/${data.user.username}`
+        const dest = safeCallbackUrl(callbackUrl, `/u/${data.user.username}`)
         setTimeout(() => { router.push(dest); router.refresh() }, 500)
       } else {
         setError(data.error || 'Passkey sign-in failed.')

@@ -5,6 +5,7 @@ import { experienceFor } from '@/app/(spaces)/experience'
 import AnimatedBackground from '@/components/layout/animated-background'
 import LoginGreeting from '@/components/auth/LoginGreeting'
 import Link from 'next/link'
+import { safeCallbackUrl } from '@/lib/auth/safeRedirect'
 
 export const metadata = {
   title: 'Client Login - ORCACLUB',
@@ -20,7 +21,7 @@ export default async function LoginPage({
   const [user, { callbackUrl }] = await Promise.all([getCurrentUser(), searchParams])
 
   if (user && user.username) {
-    const dest = callbackUrl && callbackUrl.startsWith('/') ? callbackUrl : `/u/${user.username}`
+    const dest = safeCallbackUrl(callbackUrl, `/u/${user.username}`)
     redirect(dest)
   }
 
