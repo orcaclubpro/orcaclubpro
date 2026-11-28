@@ -2,11 +2,12 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  Loader2, Plus, Trash2, Pencil, Check, X, ArrowRight, CalendarPlus, Search,
+  Loader2, Plus, Pencil, Check, X, ArrowRight, CalendarPlus, Search,
   CornerDownLeft, Milestone, Receipt, ListChecks, CircleCheck, Circle, CircleDot,
   AlertTriangle, Lock, FileDown, FileText, Send,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ConfirmDeleteButton } from '@/components/dashboard/ConfirmDeleteButton'
 import { isTypingTarget } from '@/lib/keyboard'
 import { PackageBuilderModal, type ExistingProposal } from './PackageBuilderModal'
 import { getPackageForBuilder } from '@/actions/package-builder'
@@ -525,9 +526,7 @@ export function MilestonesTab({ clientId, username, initialTarget }: MilestonesT
             <button onClick={() => openEditor(e)} className="shrink-0 size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-[var(--space-text-primary)] hover:bg-[var(--space-bg-card)] transition-colors" title="Edit entry">
               <Pencil className="size-3.5" />
             </button>
-            <button onClick={() => handleDelete(e.id)} disabled={deletingId === e.id} className="shrink-0 size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-red-400 hover:bg-[var(--space-bg-card)] transition-colors disabled:opacity-50" title="Delete entry">
-              {deletingId === e.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-            </button>
+            <ConfirmDeleteButton onConfirm={() => handleDelete(e.id)} busy={deletingId === e.id} title="Delete entry" />
           </>
         )}
       </div>
@@ -885,9 +884,7 @@ export function MilestonesTab({ clientId, username, initialTarget }: MilestonesT
                           <button onClick={() => openEditor(e, true)} className="shrink-0 flex items-center gap-1 px-2 py-1 text-[0.6875rem] font-semibold rounded-md text-[var(--space-accent)] hover:bg-[var(--space-bg-card)] transition-colors" title="Log this planned work as done">
                             Log <ArrowRight className="size-3" />
                           </button>
-                          <button onClick={() => handleDelete(e.id)} disabled={deletingId === e.id} className="shrink-0 size-6 flex items-center justify-center rounded-md text-[var(--space-text-muted)] hover:text-red-400 hover:bg-[var(--space-bg-card)] transition-colors disabled:opacity-50" title="Delete planned item">
-                            {deletingId === e.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                          </button>
+                          <ConfirmDeleteButton onConfirm={() => handleDelete(e.id)} busy={deletingId === e.id} title="Delete planned item" />
                         </div>
                       ))}
                     </div>
