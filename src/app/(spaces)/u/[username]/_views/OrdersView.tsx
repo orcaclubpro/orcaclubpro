@@ -24,7 +24,8 @@ import {
 
 interface OrdersViewProps {
   allOrders: Order[]
-  clientAccount: any
+  /** Only what the view needs — the full account doc never crosses to the browser. */
+  clientAccount: { id: string; hasBillingPortal: boolean }
   clientPackages?: ScheduledPackage[]
   username?: string
 }
@@ -374,7 +375,7 @@ export function OrdersView({ allOrders, clientAccount, clientPackages = [], user
             </div>
 
             {/* Billing portal button */}
-            {clientAccount?.id && clientAccount?.stripeCustomerId && (
+            {clientAccount?.id && clientAccount?.hasBillingPortal && (
               <div className="border-t border-[var(--space-border-hard)] px-5 py-3.5">
                 <BillingPortalButton
                   clientAccountId={clientAccount.id}

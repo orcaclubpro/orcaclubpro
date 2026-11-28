@@ -8,6 +8,7 @@ import { resolveStripeCustomer } from '@/lib/stripe/customers'
 import { revalidatePath } from 'next/cache'
 import crypto from 'crypto'
 import { clientWelcome } from '@/lib/email/templates'
+import { accountScopeWhere } from '@/lib/auth/staffScope'
 
 /**
  * Create a new client account with Stripe customer, or update the Stripe ID
@@ -734,11 +735,15 @@ export async function getClientAccounts() {
     if (!user || user.role === 'client') return { success: false as const, accounts: [] }
 
     const payload = await getPayload({ config })
+    // Admin / MCP: every account. `user`: only accounts they're assigned to.
+    const scope = await accountScopeWhere(payload, user, 'id')
     const { docs } = await payload.find({
       collection: 'client-accounts',
+      ...(scope ? { where: scope as any } : {}),
       depth: 0,
       sort: 'name',
       limit: 500,
+      select: { name: true, email: true },
     })
 
     return {

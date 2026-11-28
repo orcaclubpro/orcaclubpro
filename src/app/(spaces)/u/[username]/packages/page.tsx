@@ -28,7 +28,7 @@ export default async function PackagesPage({ params }: { params: Promise<{ usern
   const payload = await getPayload({ config })
 
   if (await effectiveExperience(user) === 'staff') {
-    const { allPackages } = await loadStaffPackagesTab(payload)
+    const { allPackages } = await loadStaffPackagesTab(payload, user)
     return <PackagesAdminView allPackages={allPackages} username={username} />
   }
 

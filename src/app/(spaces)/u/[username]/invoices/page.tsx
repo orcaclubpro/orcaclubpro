@@ -30,7 +30,7 @@ export default async function InvoicesPage({ params }: { params: Promise<{ usern
   return (
     <OrdersView
       allOrders={orders as any}
-      clientAccount={clientAccount}
+      clientAccount={{ id: String(clientAccount.id), hasBillingPortal: Boolean(clientAccount.stripeCustomerId) }}
       clientPackages={clientPackages as any}
       username={username}
     />
