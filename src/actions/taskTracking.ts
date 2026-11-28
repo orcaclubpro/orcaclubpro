@@ -21,6 +21,7 @@ import { lexicalToPlainText, plainTextToLexical } from '@/lib/tasks/richText'
 import { claimFilter, claimKind, claimRefusal, claimUpdate, isTaskId } from '@/lib/tasks/claim'
 import { taskAdminUrl } from '@/lib/tasks/url'
 import { publicErrorMessage } from '@/lib/mcp/publicError'
+import { updateIfUnchanged } from '@/lib/payload/updateIfUnchanged'
 import { trackedUpdateError } from '@/lib/tasks/qaGate'
 import {
   cardsEnabled,
@@ -481,42 +482,51 @@ export async function updateTrackedTask(input: {
       if (linkError) return fail(linkError)
     }
 
-    const data: Record<string, unknown> = { lastActor: input.actor }
-    if (input.title !== undefined) data.title = input.title
-    if (input.description !== undefined) data.description = plainTextToLexical(input.description)
-    if (input.projectId !== undefined) data.project = input.projectId
-    if (input.packageId !== undefined) data.package = input.packageId
-    if (input.status !== undefined) data.status = input.status
-    if (input.priority !== undefined) data.priority = input.priority
-    if (input.dueDate !== undefined) data.dueDate = input.dueDate
-    if (input.ownerBot !== undefined) data.ownerBot = input.ownerBot
-    if (input.ccqTaskId !== undefined) data.ccqTaskId = input.ccqTaskId
-    // qa is merged, so a bot can record a verdict without restating the rest.
-    if (input.qa !== undefined) data.qa = { ...(current.qa ?? {}), ...input.qa }
-    // Whole-array replace (ask stays locked by the collection hook). To append or edit rows, use task_add_items.
-    Object.assign(data, structured)
+    const base: Record<string, unknown> = { lastActor: input.actor }
+    if (input.title !== undefined) base.title = input.title
+    if (input.description !== undefined) base.description = plainTextToLexical(input.description)
+    if (input.projectId !== undefined) base.project = input.projectId
+    if (input.packageId !== undefined) base.package = input.packageId
+    if (input.status !== undefined) base.status = input.status
+    if (input.priority !== undefined) base.priority = input.priority
+    if (input.dueDate !== undefined) base.dueDate = input.dueDate
+    if (input.ownerBot !== undefined) base.ownerBot = input.ownerBot
+    if (input.ccqTaskId !== undefined) base.ccqTaskId = input.ccqTaskId
+    // Whole-array replace only while a list is empty (trackedUpdateError); ask stays locked by the collection hook.
+    Object.assign(base, structured)
     // Every edit bumps version and writes one changes[] line (board 6aea1fd4).
     const touched = Object.keys(input).filter(
       (k) => !['actor', 'id', 'clientAccountId'].includes(k) && (input as Record<string, unknown>)[k] !== undefined,
     )
-    if (touched.length) {
-      data.version = (Number(current.version) || 0) + 1
-      const what = touched.map((k) => (k === 'status' ? `status → ${input.status}` : k)).join(', ')
-      data.changes = [...(Array.isArray(current.changes) ? current.changes : []), autoChange(`updated ${what}`, input.actor, now)]
-    }
 
-    const task = await payload.update({
+    // version, changes[] and the qa merge are rebuilt from the task as it is at write time (#10):
+    // a concurrent task_add_items / task_update is re-read, never overwritten.
+    const res = await updateIfUnchanged(payload, {
       collection: 'tasks',
       id: taskId,
-      data: data as any,
-      depth: 1,
       user,
       overrideAccess: false,
+      depth: 1,
+      build: (doc) => {
+        const gate = trackedUpdateError(input, doc)
+        if (gate) return { stop: gate }
+        const data: Record<string, unknown> = { ...base }
+        // qa is merged, so a bot can record a verdict without restating the rest.
+        if (input.qa !== undefined) data.qa = { ...(doc.qa ?? {}), ...input.qa }
+        if (touched.length) {
+          data.version = (Number(doc.version) || 0) + 1
+          const what = touched.map((k) => (k === 'status' ? `status → ${input.status}` : k)).join(', ')
+          data.changes = [...(Array.isArray(doc.changes) ? doc.changes : []), autoChange(`updated ${what}`, input.actor, now)]
+        }
+        return { data }
+      },
     })
+    if (!res.ok) return fail(res.error)
+    const task = res.doc
     if (input.description !== undefined) {
       await recordDescriptionEvents({
         ...taskRefs(task as Record<string, any>),
-        before: current.description,
+        before: res.before.description,
         after: input.description,
         actor: input.actor,
       })

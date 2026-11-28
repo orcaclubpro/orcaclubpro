@@ -6,6 +6,7 @@ import { getCurrentUser } from '@/actions/auth'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { publicErrorMessage } from '@/lib/mcp/publicError'
+import { updateIfUnchanged } from '@/lib/payload/updateIfUnchanged'
 import { cycleFor, nextCycleStart, type Cycle } from '@/lib/retainers/cycle'
 import {
   dayKey,
@@ -2239,27 +2240,29 @@ export async function saveRecapDraft(input: {
     const { retainer, cycle } = summary
 
     // Replace this cycle's row, leave every other cycle's row untouched (including
-    // its original author — only the row being written gets stamped).
-    const existing = (((retainer as any).recapDrafts ?? []) as RecapDraftRow[]).filter(
-      (r) => cycleKey(r.cycleStart) !== cycleKey(cycle.start),
-    )
-    const rows: RecapDraftRow[] = [
-      ...existing,
-      {
-        cycleStart: cycle.start,
-        narrative: pickRecapNarrative(input.recap),
-        draftedAt: new Date().toISOString(),
-        draftedBy: user.id,
-        source: input.source ?? 'composer',
-      },
-    ]
-
+    // its original author — only the row being written gets stamped). Built from the
+    // rows as they are at write time (#10), so two cycles drafted at once both land.
+    const row: RecapDraftRow = {
+      cycleStart: cycle.start,
+      narrative: pickRecapNarrative(input.recap),
+      draftedAt: new Date().toISOString(),
+      draftedBy: user.id,
+      source: input.source ?? 'composer',
+    }
     const payload = await getPayload({ config })
-    await payload.update({
+    const saved = await updateIfUnchanged(payload, {
       collection: 'retainers',
-      id: retainer.id,
-      data: { recapDrafts: rows } as any,
+      id: String(retainer.id),
+      build: (doc) => ({
+        data: {
+          recapDrafts: [
+            ...((doc.recapDrafts ?? []) as RecapDraftRow[]).filter((r) => cycleKey(r.cycleStart) !== cycleKey(cycle.start)),
+            row,
+          ],
+        },
+      }),
     })
+    if (!saved.ok) return { success: false as const, error: saved.error }
 
     if (user.username) revalidatePath(`/u/${user.username}/clients`)
     return {

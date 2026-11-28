@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/actions/auth'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { publicErrorMessage } from '@/lib/mcp/publicError'
+import { updateIfUnchanged } from '@/lib/payload/updateIfUnchanged'
 import { revalidatePath } from 'next/cache'
 import type { Project } from '@/types/payload-types'
 
@@ -106,22 +107,20 @@ export async function createMilestone({
       }
     }
 
-    // Append new milestone to array
-    const updatedMilestones = [
-      ...(project.milestones || []),
-      {
-        title,
-        date,
-        description: description || null,
-        completed: false,
-      },
-    ]
-
-    await payload.update({
+    // Append to the array as it is at write time (#10: a concurrent edit is re-read, not overwritten).
+    const res = await updateIfUnchanged(payload, {
       collection: 'projects',
       id: projectId,
-      data: { milestones: updatedMilestones },
+      build: (doc) => ({
+        data: {
+          milestones: [
+            ...(doc.milestones || []),
+            { title, date, description: description || null, completed: false },
+          ],
+        },
+      }),
     })
+    if (!res.ok) return { success: false, error: res.error }
 
     return { success: true }
   } catch (error) {
@@ -181,28 +180,23 @@ export async function toggleMilestoneCompletion({
       }
     }
 
-    const milestones = project.milestones || []
-    const milestoneIndex = milestoneIndexOf(milestones, { milestoneId, milestoneIndex: indexRef })
-    if (milestoneIndex === -1) {
-      return { success: false, error: 'Milestone not found' }
-    }
-
-    // Toggle completion status
-    const updatedMilestones = milestones.map((milestone, index) => {
-      if (index === milestoneIndex) {
-        return { ...milestone, completed: !milestone.completed }
-      }
-      return milestone
-    })
-
-    await payload.update({
+    // Resolve and flip on the array as it is at write time (#10), so a concurrent edit is never overwritten.
+    let row: { id?: string | null; title: string; completed?: boolean | null } | null = null
+    const res = await updateIfUnchanged(payload, {
       collection: 'projects',
       id: projectId,
-      data: { milestones: updatedMilestones },
+      build: (doc) => {
+        const milestones: any[] = doc.milestones || []
+        const i = milestoneIndexOf(milestones, { milestoneId, milestoneIndex: indexRef })
+        if (i === -1) return { stop: 'Milestone not found' }
+        const next = milestones.map((m, index) => (index === i ? { ...m, completed: !m.completed } : m))
+        row = next[i]
+        return { data: { milestones: next } }
+      },
     })
-
-    const row = updatedMilestones[milestoneIndex]
-    return { success: true, milestone: { id: row.id ?? null, title: row.title, completed: Boolean(row.completed) } }
+    if (!res.ok || !row) return { success: false, error: res.ok ? 'Milestone not found' : res.error }
+    const done = row as { id?: string | null; title: string; completed?: boolean | null }
+    return { success: true, milestone: { id: done.id ?? null, title: done.title, completed: Boolean(done.completed) } }
   } catch (error) {
     console.error('[toggleMilestoneCompletion]', error)
     return {
@@ -244,22 +238,28 @@ export async function updateMilestone({
       if (!assignedUserIds.includes(user.id)) return { success: false, error: 'Access denied' }
     }
 
-    const milestones = [...(project.milestones || [])]
-    const milestoneIndex = milestoneIndexOf(milestones, { milestoneId, milestoneIndex: indexRef })
-    if (milestoneIndex === -1) {
-      return { success: false, error: 'Milestone not found' }
-    }
-
-    milestones[milestoneIndex] = {
-      ...milestones[milestoneIndex],
-      title,
-      date,
-      description: description || null,
-      completed: completed ?? milestones[milestoneIndex].completed ?? false,
-    }
-
-    await payload.update({ collection: 'projects', id: projectId, data: { milestones } })
-    return { success: true, milestone: { id: milestones[milestoneIndex].id ?? null, index: milestoneIndex } }
+    // Replace the row on the array as it is at write time (#10).
+    let written: { id: string | null; index: number } | null = null
+    const res = await updateIfUnchanged(payload, {
+      collection: 'projects',
+      id: projectId,
+      build: (doc) => {
+        const milestones: any[] = [...(doc.milestones || [])]
+        const i = milestoneIndexOf(milestones, { milestoneId, milestoneIndex: indexRef })
+        if (i === -1) return { stop: 'Milestone not found' }
+        milestones[i] = {
+          ...milestones[i],
+          title,
+          date,
+          description: description || null,
+          completed: completed ?? milestones[i].completed ?? false,
+        }
+        written = { id: milestones[i].id ?? null, index: i }
+        return { data: { milestones } }
+      },
+    })
+    if (!res.ok || !written) return { success: false, error: res.ok ? 'Milestone not found' : res.error }
+    return { success: true, milestone: written as { id: string | null; index: number } }
   } catch (error) {
     console.error('[updateMilestone]', error)
     return { success: false, error: publicErrorMessage(error, 'Failed to update milestone') }
@@ -288,13 +288,17 @@ export async function deleteMilestone({
       if (!assignedUserIds.includes(user.id)) return { success: false, error: 'Access denied' }
     }
 
-    const milestones = [...(project.milestones || [])]
-    if (milestoneIndex < 0 || milestoneIndex >= milestones.length) {
-      return { success: false, error: 'Milestone not found' }
-    }
-
-    milestones.splice(milestoneIndex, 1)
-    await payload.update({ collection: 'projects', id: projectId, data: { milestones } })
+    const res = await updateIfUnchanged(payload, {
+      collection: 'projects',
+      id: projectId,
+      build: (doc) => {
+        const milestones: any[] = [...(doc.milestones || [])]
+        if (milestoneIndex < 0 || milestoneIndex >= milestones.length) return { stop: 'Milestone not found' }
+        milestones.splice(milestoneIndex, 1)
+        return { data: { milestones } }
+      },
+    })
+    if (!res.ok) return { success: false, error: res.error }
     return { success: true }
   } catch (error) {
     console.error('[deleteMilestone]', error)
