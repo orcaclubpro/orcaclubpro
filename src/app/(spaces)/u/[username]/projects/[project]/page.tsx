@@ -2,8 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { getSessionUser } from '@/app/(spaces)/session'
 import { getPayload } from 'payload'
 import config from '@payload-config'
-import { getProjectDetail, getProjectTasks, getProjectPackages, getClientPackages, getPackagesOrders, projectViewDecision } from './detail-data'
-import { getViewContext } from '@/app/(spaces)/view-context'
+import { getProjectTasks, getProjectPackages, getClientPackages, getPackagesOrders, resolveProjectAccess } from './detail-data'
 import { ProjectTabNav } from '@/components/dashboard/ProjectTabNav'
 import { PROJECT_BASE_TABS, PROJECT_PACKAGES_TAB } from '@/components/dashboard/project-tabs'
 import { HomeTab } from '@/components/dashboard/HomeTab'
@@ -23,7 +22,9 @@ export async function generateMetadata({
   params: Promise<{ username: string; project: string }>
 }) {
   const { project: projectId } = await params
-  const project = await getProjectDetail(projectId)
+  // Gated like the page: the title must not leak a project the viewer can't open.
+  const user = await getSessionUser()
+  const project = user ? (await resolveProjectAccess(user, projectId)).project : null
   if (!project) return { title: 'Project - ORCACLUB', description: 'Project details' }
   return {
     title: `${project.name} - ORCACLUB`,
@@ -44,7 +45,13 @@ export default async function ProjectDetailPage({
   const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
 
-  const ctx = await getViewContext(user)
+  // Same cached gate as the layout — the page renders in parallel with it.
+  const access = await resolveProjectAccess(user, projectId)
+  const { ctx, decision } = access
+  if (decision === 'not-found') notFound()
+  if (decision === 'not-owner') redirect(`/u/${username}`)
+  if (decision === 'not-assigned') notFound()
+  const project = access.project as Project
   const isClient = ctx.experience === 'client'
   const payload = await getPayload({ config })
 
@@ -56,19 +63,14 @@ export default async function ProjectDetailPage({
     : tab === 'packages' && !isClient ? 'packages'
     : 'overview'
 
-  const project: Project | null = await getProjectDetail(projectId)
-  if (!project) notFound()
-  // Repeat the layout's gate — the page renders in parallel with it.
-  const decision = projectViewDecision(user, ctx, project)
-  if (decision === 'not-owner') redirect(`/u/${username}`)
-  if (decision === 'not-assigned') notFound()
-
   const [tasks, { docs: sprints }, { docs: credentials }, projectPackages] = await Promise.all([
     getProjectTasks(projectId),
     payload.find({
       collection: 'sprints',
       where: { project: { equals: projectId } },
       depth: 1,
+      // Only the project's name travels — clients render this tab too.
+      populate: { projects: { name: true }, tasks: { title: true, status: true } },
       sort: 'startDate',
       limit: 50,
     }),

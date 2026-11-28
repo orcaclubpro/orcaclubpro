@@ -2,8 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { getSessionUser } from '@/app/(spaces)/session'
 import { getPayload } from 'payload'
 import config from '@payload-config'
-import { getProjectDetail, getProjectTasks, getProjectPackages, projectViewDecision } from './detail-data'
-import { getViewContext } from '@/app/(spaces)/view-context'
+import { getProjectTasks, getProjectPackages, resolveProjectAccess } from './detail-data'
 import { AlertCircle } from 'lucide-react'
 import { ProjectSidebar } from '@/components/dashboard/ProjectSidebar'
 import { CollapsibleSidebar } from '@/components/dashboard/CollapsibleSidebar'
@@ -26,15 +25,13 @@ export default async function ProjectLayout({
 
   const payload = await getPayload({ config })
 
-  const project: Project | null = await getProjectDetail(projectId)
-  if (!project) notFound()
-
   // Preview-aware: a staff member in "view as client" gets the client view of
-  // the previewed account's projects only.
-  const ctx = await getViewContext(user)
+  // the previewed account's projects only. Shared (cached) with page + sprint page.
+  const access = await resolveProjectAccess(user, projectId)
+  const { ctx, decision } = access
   const isClient = ctx.experience === 'client'
-  const decision = projectViewDecision(user, ctx, project)
 
+  if (decision === 'not-found') notFound()
   if (decision === 'not-owner') redirect(`/u/${username}`)
 
   if (decision === 'not-assigned') {
@@ -54,6 +51,8 @@ export default async function ProjectLayout({
       </div>
     )
   }
+
+  const project = access.project as Project
 
   const [tasks, clientProjectsResult, staffProjectsResult, linkedPackages] = await Promise.all([
     getProjectTasks(projectId),

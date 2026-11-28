@@ -2,7 +2,7 @@ import { cache } from 'react'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import type { Project } from '@/types/payload-types'
-import type { ViewContext } from '@/app/(spaces)/view-context'
+import { getViewContext, type ViewContext } from '@/app/(spaces)/view-context'
 import { isAssignedTo, relId } from '@/lib/auth/staffScope'
 
 /**
@@ -27,6 +27,11 @@ export function projectViewDecision(
 // Layout, page, and generateMetadata all need the project in the same
 // request — cache() collapses their three findByID calls into one.
 // Returns null on missing/invalid id; callers decide notFound() vs fallback.
+//
+// depth 1 + populate: the views read only the client's name/email/company and
+// the assignees' names. depth 2 used to drag in each assignee's and the client
+// account's own relationships (users' emails, the account's team, Stripe ids)
+// and ship them to the browser — to clients too.
 export const getProjectDetail = cache(
   async (projectId: string): Promise<Project | null> => {
     try {
@@ -34,13 +39,54 @@ export const getProjectDetail = cache(
       return await payload.findByID({
         collection: 'projects',
         id: projectId,
-        depth: 2,
+        depth: 1,
+        populate: {
+          'client-accounts': { name: true, email: true, company: true },
+          users: { firstName: true, lastName: true, name: true },
+        },
       })
     } catch {
       return null
     }
   },
 )
+
+export type ProjectAccess =
+  | { decision: 'allow'; ctx: ViewContext; project: Project }
+  | { decision: 'not-found' | 'not-owner' | 'not-assigned'; ctx: ViewContext; project: null }
+
+/**
+ * THE gate for a project detail route. Layout, page and sprint page all call it
+ * (a layout's gate doesn't protect its page — they render in parallel); cache()
+ * makes it one lookup per request. Returns the project only when allowed, and
+ * for the client experience with staff-only figures removed.
+ */
+export const resolveProjectAccess = cache(
+  async (
+    user: { id: string; role?: string | null; clientAccount?: unknown },
+    projectId: string,
+  ): Promise<ProjectAccess> => {
+    const [ctx, project] = await Promise.all([getViewContext(user), getProjectDetail(projectId)])
+    if (!project) return { decision: 'not-found', ctx, project: null }
+    const decision = projectViewDecision(user, ctx, project)
+    if (decision !== 'allow') return { decision, ctx, project: null }
+    const visible: Project =
+      ctx.experience === 'client' ? { ...project, budgetAmount: null, currency: null } : project
+    return { decision, ctx, project: visible }
+  },
+)
+
+/**
+ * Populate for task lists on project/sprint routes, which clients see too.
+ * Views read only names off the joined docs; a bare depth 1 shipped whole user
+ * docs (emails), the full project (budget) and the full package (prices).
+ */
+export const TASK_POPULATE = {
+  users: { name: true, firstName: true, lastName: true },
+  projects: { name: true },
+  sprints: { name: true },
+  packages: { name: true },
+} as const
 
 // Layout (sidebar counts) and page (tabs) both list the project's tasks —
 // one shared depth-1 fetch per request instead of two.
@@ -50,6 +96,7 @@ export const getProjectTasks = cache(async (projectId: string) => {
     collection: 'tasks',
     where: { project: { equals: projectId } },
     depth: 1,
+    populate: TASK_POPULATE,
     sort: '-createdAt',
     limit: 200,
   })
