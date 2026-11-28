@@ -709,12 +709,16 @@ export async function loadClientPackagesTab(payload: Payload, clientAccount: any
 // ── Client: accounts (credentials) tab ────────────────────────────────────────
 
 export async function loadClientCredentials(payload: Payload, clientAccount: any): Promise<{ clientCredentials: any[] }> {
+  // Metadata only — usernames, passwords and secrets are fetched by the tab
+  // through getVaultSecrets() once the vault is unlocked (signed session).
   const { docs: clientCredentials } = await payload.find({
     collection: 'credentials',
     where: { 'project.client': { equals: clientAccount.id } },
     depth: 1,
     sort: 'title',
     limit: 200,
+    select: { title: true, website: true, project: true, createdAt: true, updatedAt: true },
+    populate: { projects: { name: true } },
   }).catch(() => ({ docs: [] as any[] }))
   return { clientCredentials }
 }

@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createCredential, updateCredential, deleteCredential, checkVaultSession, unlockVault, lockVault } from '@/actions/credentials'
+import { useVaultSecrets } from './useVaultSecrets'
 import { cn } from '@/lib/utils'
 
 // ─── Badge Colors ─────────────────────────────────────────────────────────────
@@ -93,8 +94,11 @@ export interface Credential {
   updatedAt: string
 }
 
+/** What the page sends: metadata only. Vault fields arrive after unlock. */
+export type CredentialMeta = Omit<Credential, 'username' | 'password' | 'secrets'>
+
 interface CredentialsTabProps {
-  credentials: Credential[]
+  credentials: CredentialMeta[]
   projectId: string
   username: string
   readOnly?: boolean
@@ -698,7 +702,7 @@ function VaultLockGate({ onUnlock }: { onUnlock: (expiresAt: number) => void }) 
 // ─── Main Export ──────────────────────────────────────────────────────────────
 
 export function CredentialsTab({
-  credentials,
+  credentials: credentialMeta,
   projectId,
   username,
   readOnly = false,
@@ -717,6 +721,12 @@ export function CredentialsTab({
       if (expiresAt) setVaultExpiresAt(expiresAt)
     })
   }, [])
+
+  // Vault fields are fetched only after unlock and dropped on lock.
+  const { credentials, loading: secretsLoading } = useVaultSecrets(credentialMeta, unlocked, () => {
+    setUnlocked(false)
+    setVaultExpiresAt(null)
+  })
 
   const handleUnlock = (expiresAt: number) => {
     setUnlocked(true)
@@ -802,7 +812,7 @@ export function CredentialsTab({
       </div>
 
       {/* Vault gate or content */}
-      {unlocked === null ? (
+      {unlocked === null || (unlocked && secretsLoading && credentials.length > 0 && !credentials.some((c) => c.password || c.username || c.secrets.length)) ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="size-5 animate-spin text-[var(--space-text-muted)]" />
         </div>

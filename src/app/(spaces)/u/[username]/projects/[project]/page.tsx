@@ -78,6 +78,8 @@ export default async function ProjectDetailPage({
       depth: 0,
       sort: 'title',
       limit: 200,
+      // Metadata only — vault fields are fetched by the tab after unlock (getVaultSecrets).
+      select: { title: true, website: true, project: true, createdAt: true, updatedAt: true },
     }),
     // Staff only, and only for the tab that renders them.
     isClient || activeTab !== 'packages' ? Promise.resolve([] as any[]) : getProjectPackages(projectId),

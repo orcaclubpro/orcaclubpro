@@ -98,6 +98,9 @@ export default async function ClientDetailPage({
         depth: 1,
         sort: 'title',
         limit: 500,
+        // Metadata only — vault fields are fetched by the tab after unlock (getVaultSecrets).
+        select: { title: true, website: true, project: true },
+        populate: { projects: { name: true } },
       }).catch(() => ({ docs: [] })),
       // The standing NDA. Newest first, and only the fields the status line
       // renders — the record itself lives on the Files tab.
