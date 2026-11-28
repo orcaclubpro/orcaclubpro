@@ -10,6 +10,7 @@ import {
 import type { ClientOption } from '@/components/dashboard/CreateProjectModal'
 import type { ActivityEvent } from '@/components/dashboard/ActivityFeed'
 import { getPreviewClientId } from '@/app/(spaces)/preview'
+import { getViewContext } from '@/app/(spaces)/view-context'
 import { sortByOrderDate } from '@/lib/dashboard/order-date'
 import type { PortfolioRow } from '@/lib/dashboard/analytics'
 import { getRetainerPortfolio } from '@/actions/retainers'
@@ -583,6 +584,9 @@ export const resolveActiveClientAccount = cache(
   async (payload: Payload, user: CurrentUser): Promise<any | null> => {
     const previewId = await getPreviewClientId(user)
     if (previewId) {
+      // A `user` previewing an account they aren't assigned to gets nothing.
+      const { activeAccountId } = await getViewContext(user)
+      if (activeAccountId !== previewId) return null
       try {
         return await payload.findByID({ collection: 'client-accounts', id: previewId, depth: 1 })
       } catch {

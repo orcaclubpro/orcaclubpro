@@ -1,5 +1,6 @@
 import { redirect, notFound } from 'next/navigation'
 import { getSessionUser } from '@/app/(spaces)/session'
+import { getViewContext } from '@/app/(spaces)/view-context'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { getClientAccountDetail } from './detail-data'
@@ -21,7 +22,8 @@ export default async function ClientDetailLayout({
 
   const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
-  if (user.role === 'client') redirect(`/u/${username}`)
+  // Preview-aware: real clients AND staff in "view as client" leave staff routes.
+  if ((await getViewContext(user)).experience !== 'staff') redirect(`/u/${username}`)
 
   const payload = await getPayload({ config })
 

@@ -105,7 +105,7 @@ export function ProjectSidebar({ project, tasks, username, readOnly, clientProje
     ...(!readOnly && clientAccount ? [{ Icon: Building2, label: 'Client', value: (clientAccount as any).name }] : []),
     { Icon: Calendar, label: 'Start date', value: fmt(project.startDate) },
     { Icon: Calendar, label: 'Target completion', value: fmt(project.projectedEndDate) },
-    ...(project.budgetAmount
+    ...(!readOnly && project.budgetAmount
       ? [{ Icon: DollarSign, label: 'Budget', value: fmtCurrency(project.budgetAmount, project.currency || 'USD') }]
       : []),
     ...(!readOnly && assignedUsers.length > 0

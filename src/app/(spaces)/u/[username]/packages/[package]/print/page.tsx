@@ -1,5 +1,7 @@
 import { redirect, notFound } from 'next/navigation'
-import { getCurrentUser } from '@/actions/auth'
+import { getSessionUser } from '@/app/(spaces)/session'
+import { getViewContext } from '@/app/(spaces)/view-context'
+import { accountAccessError, relId } from '@/lib/auth/staffScope'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { cinzelDecorative as gothic } from '@/fonts'
@@ -47,7 +49,7 @@ export default async function PackagePrintPage({
   params: Promise<{ username: string; package: string }>
 }) {
   const { username, package: packageId } = await params
-  const user = await getCurrentUser()
+  const user = await getSessionUser()
 
   if (!user) redirect(`/login?callbackUrl=/u/${username}/packages/${packageId}/print`)
   if (user.username !== username && user.role === 'client') redirect(`/u/${user.username}`)
@@ -62,12 +64,17 @@ export default async function PackagePrintPage({
   }
   if (!pkg) notFound()
 
-  if (user.role === 'client') {
-    const clientAccountId =
-      typeof user.clientAccount === 'string' ? user.clientAccount : (user.clientAccount as any)?.id
-    const pkgClientId =
-      typeof pkg.clientAccount === 'string' ? pkg.clientAccount : pkg.clientAccount?.id
-    if (pkg.type !== 'proposal' || pkgClientId !== clientAccountId) notFound()
+  // Preview-aware: a staff member in "view as client" sees exactly what the
+  // previewed client would — their own proposals only, no developer actions.
+  const ctx = await getViewContext(user)
+  const asClient = ctx.experience === 'client'
+  const pkgClientId = relId(pkg.clientAccount)
+  if (asClient) {
+    if (pkg.type !== 'proposal' || !ctx.activeAccountId || pkgClientId !== ctx.activeAccountId) notFound()
+  } else if (user.role !== 'admin' && pkgClientId) {
+    // A staff `user` may print a client's package only when assigned to that
+    // client; unattached packages (templates) stay open to staff.
+    if (accountAccessError(user, pkg.clientAccount && typeof pkg.clientAccount === 'object' ? pkg.clientAccount : null)) notFound()
   }
 
   // Add-ons are an offer, not a charge: they are listed under the total in their own
@@ -77,7 +84,7 @@ export default async function PackagePrintPage({
   const lineItems = allLineItems.filter((i) => !i.isAddOn)
   const addOns = allLineItems.filter((i) => i.isAddOn)
   const paymentSchedule: ScheduledEntry[] = pkg.paymentSchedule ?? []
-  const isDeveloper = user.role === 'admin' || user.role === 'user'
+  const isDeveloper = !asClient && (user.role === 'admin' || user.role === 'user')
 
   let oneTime = 0, monthly = 0, annual = 0
   for (const item of lineItems) {

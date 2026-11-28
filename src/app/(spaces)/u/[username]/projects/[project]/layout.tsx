@@ -2,7 +2,8 @@ import { redirect, notFound } from 'next/navigation'
 import { getSessionUser } from '@/app/(spaces)/session'
 import { getPayload } from 'payload'
 import config from '@payload-config'
-import { getProjectDetail, getProjectTasks, getProjectPackages } from './detail-data'
+import { getProjectDetail, getProjectTasks, getProjectPackages, projectViewDecision } from './detail-data'
+import { getViewContext } from '@/app/(spaces)/view-context'
 import { AlertCircle } from 'lucide-react'
 import { ProjectSidebar } from '@/components/dashboard/ProjectSidebar'
 import { CollapsibleSidebar } from '@/components/dashboard/CollapsibleSidebar'
@@ -28,55 +29,39 @@ export default async function ProjectLayout({
   const project: Project | null = await getProjectDetail(projectId)
   if (!project) notFound()
 
-  const isClient = user.role === 'client'
+  // Preview-aware: a staff member in "view as client" gets the client view of
+  // the previewed account's projects only.
+  const ctx = await getViewContext(user)
+  const isClient = ctx.experience === 'client'
+  const decision = projectViewDecision(user, ctx, project)
 
-  if (isClient) {
-    const clientAccountId =
-      typeof user.clientAccount === 'string'
-        ? user.clientAccount
-        : (user.clientAccount as any)?.id
-    const projectClientId =
-      typeof project.client === 'string' ? project.client : (project.client as any)?.id
-    if (!clientAccountId || projectClientId !== clientAccountId) {
-      redirect(`/u/${username}`)
-    }
-  }
+  if (decision === 'not-owner') redirect(`/u/${username}`)
 
-  if (user.role !== 'admin' && !isClient) {
-    const assignedUserIds = Array.isArray(project.assignedTo)
-      ? project.assignedTo.map((u) => (typeof u === 'string' ? u : u.id))
-      : []
-    if (!assignedUserIds.includes(user.id)) {
-      return (
-        <div className="lg:flex" style={{ minHeight: 'calc((100vh - 64px) / 1.3)' }}>
-          <div className="flex-1 flex items-center justify-center min-h-[60vh]">
-            <div className="text-center max-w-sm">
-              <div className="inline-flex p-4 rounded-full bg-red-500/10 border border-red-500/20 mb-5">
-                <AlertCircle className="size-7 text-red-400" />
-              </div>
-              <h2 className="text-xl font-semibold text-[var(--space-text-primary)] mb-2">Access Denied</h2>
-              <p className="text-sm text-gray-500">
-                You do not have permission to view this project.
-              </p>
+  if (decision === 'not-assigned') {
+    return (
+      <div className="lg:flex" style={{ minHeight: 'calc((100vh - 64px) / 1.3)' }}>
+        <div className="flex-1 flex items-center justify-center min-h-[60vh]">
+          <div className="text-center max-w-sm">
+            <div className="inline-flex p-4 rounded-full bg-red-500/10 border border-red-500/20 mb-5">
+              <AlertCircle className="size-7 text-red-400" />
             </div>
+            <h2 className="text-xl font-semibold text-[var(--space-text-primary)] mb-2">Access Denied</h2>
+            <p className="text-sm text-gray-500">
+              You do not have permission to view this project.
+            </p>
           </div>
         </div>
-      )
-    }
+      </div>
+    )
   }
 
   const [tasks, clientProjectsResult, staffProjectsResult, linkedPackages] = await Promise.all([
     getProjectTasks(projectId),
-    isClient && user.clientAccount
+    isClient && ctx.activeAccountId
       ? payload.find({
           collection: 'projects',
           where: {
-            client: {
-              equals:
-                typeof user.clientAccount === 'string'
-                  ? user.clientAccount
-                  : (user.clientAccount as any)?.id,
-            },
+            client: { equals: ctx.activeAccountId },
           },
           depth: 0,
           sort: '-createdAt',

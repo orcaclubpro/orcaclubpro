@@ -2,6 +2,27 @@ import { cache } from 'react'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import type { Project } from '@/types/payload-types'
+import type { ViewContext } from '@/app/(spaces)/view-context'
+import { isAssignedTo, relId } from '@/lib/auth/staffScope'
+
+/**
+ * Who may view this project, shared by layout, page and sprint page (a layout's
+ * gate alone doesn't protect a page — they render in parallel).
+ *  - client experience (real client OR staff previewing): the project must
+ *    belong to the active account (`ViewContext.activeAccountId`)
+ *  - staff: admin always; `user` only when assigned to the project
+ */
+export function projectViewDecision(
+  user: { id: string; role?: string | null },
+  ctx: ViewContext,
+  project: Pick<Project, 'client' | 'assignedTo'>,
+): 'allow' | 'not-owner' | 'not-assigned' {
+  if (ctx.experience === 'client') {
+    return ctx.activeAccountId && relId(project.client) === ctx.activeAccountId ? 'allow' : 'not-owner'
+  }
+  if (user.role === 'admin') return 'allow'
+  return isAssignedTo(user, project.assignedTo) ? 'allow' : 'not-assigned'
+}
 
 // Layout, page, and generateMetadata all need the project in the same
 // request — cache() collapses their three findByID calls into one.

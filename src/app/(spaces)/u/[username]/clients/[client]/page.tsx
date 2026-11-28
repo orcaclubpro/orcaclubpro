@@ -1,5 +1,7 @@
 import { redirect, notFound } from 'next/navigation'
 import { getSessionUser } from '@/app/(spaces)/session'
+import { getViewContext } from '@/app/(spaces)/view-context'
+import { accountAccessError } from '@/lib/auth/staffScope'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { getClientAccountDetail } from './detail-data'
@@ -45,11 +47,15 @@ export default async function ClientDetailPage({
 
   const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
+  // The layout's gate doesn't protect this page (they render in parallel), so
+  // repeat it: staff experience only, and a `user` must be assigned.
+  if ((await getViewContext(user)).experience !== 'staff') redirect(`/u/${username}`)
 
   const payload = await getPayload({ config })
 
   const clientAccount: ClientAccount | null = await getClientAccountDetail(clientId)
   if (!clientAccount) notFound()
+  if (accountAccessError(user, clientAccount)) notFound()
 
   const [{ docs: orderDocs }, { docs: projects }, { docs: clientUsers }, packagesResult, credentialsResult, ndaResult] =
     await Promise.all([

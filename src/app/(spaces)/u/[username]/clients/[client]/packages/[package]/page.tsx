@@ -2,6 +2,8 @@ import { redirect, notFound } from 'next/navigation'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { getSessionUser } from '@/app/(spaces)/session'
+import { getViewContext } from '@/app/(spaces)/view-context'
+import { accountAccessError } from '@/lib/auth/staffScope'
 import { getClientAccountDetail } from '../../detail-data'
 import { getPackageDetail, getPackageOrders } from './detail-data'
 import { PackageDetailView } from '@/components/dashboard/PackageDetailView'
@@ -43,12 +45,16 @@ export default async function PackageDetailPage({
   const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
 
-  // The client layout already gates staff-only access and the assignedTo check.
+  // The client layout's gate doesn't protect this page (they render in
+  // parallel), so repeat it: staff experience only, and a `user` must be assigned.
+  if ((await getViewContext(user)).experience !== 'staff') redirect(`/u/${username}`)
+
   const [pkg, clientAccount] = await Promise.all([
     getPackageDetail(packageId),
     getClientAccountDetail(clientId),
   ])
   if (!pkg || !clientAccount || !belongsToClient(pkg, clientId)) notFound()
+  if (accountAccessError(user, clientAccount)) notFound()
 
   const payload = await getPayload({ config })
 

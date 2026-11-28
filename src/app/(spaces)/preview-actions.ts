@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { getSessionUser } from './session'
 import { experienceFor } from './experience'
 import { PREVIEW_COOKIE } from './preview'
+import { canPreviewAccount } from './view-context'
 
 /**
  * Enter "view as client" mode for a specific client account. Staff only.
@@ -15,6 +16,8 @@ export async function enterClientPreview(accountId: string): Promise<void> {
   const user = await getSessionUser()
   if (!user || experienceFor(user.role) !== 'staff') redirect('/login')
   if (!accountId) redirect(`/u/${user.username}`)
+  // A staff `user` may only preview accounts they're assigned to (admins: any).
+  if (!(await canPreviewAccount(user, accountId))) redirect(`/u/${user.username}/clients`)
 
   const store = await cookies()
   store.set(PREVIEW_COOKIE, accountId, {

@@ -2,7 +2,8 @@ import { redirect, notFound } from 'next/navigation'
 import { getSessionUser } from '@/app/(spaces)/session'
 import { getPayload } from 'payload'
 import config from '@payload-config'
-import { getProjectDetail, getProjectTasks, getProjectPackages, getClientPackages, getPackagesOrders } from './detail-data'
+import { getProjectDetail, getProjectTasks, getProjectPackages, getClientPackages, getPackagesOrders, projectViewDecision } from './detail-data'
+import { getViewContext } from '@/app/(spaces)/view-context'
 import { ProjectTabNav } from '@/components/dashboard/ProjectTabNav'
 import { PROJECT_BASE_TABS, PROJECT_PACKAGES_TAB } from '@/components/dashboard/project-tabs'
 import { HomeTab } from '@/components/dashboard/HomeTab'
@@ -43,7 +44,8 @@ export default async function ProjectDetailPage({
   const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
 
-  const isClient = user.role === 'client'
+  const ctx = await getViewContext(user)
+  const isClient = ctx.experience === 'client'
   const payload = await getPayload({ config })
 
   // Packages is staff-only — a client landing on `?tab=packages` falls through to
@@ -56,6 +58,10 @@ export default async function ProjectDetailPage({
 
   const project: Project | null = await getProjectDetail(projectId)
   if (!project) notFound()
+  // Repeat the layout's gate — the page renders in parallel with it.
+  const decision = projectViewDecision(user, ctx, project)
+  if (decision === 'not-owner') redirect(`/u/${username}`)
+  if (decision === 'not-assigned') notFound()
 
   const [tasks, { docs: sprints }, { docs: credentials }, projectPackages] = await Promise.all([
     getProjectTasks(projectId),

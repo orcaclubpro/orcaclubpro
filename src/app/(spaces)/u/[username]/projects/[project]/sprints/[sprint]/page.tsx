@@ -1,5 +1,7 @@
 import { redirect, notFound } from 'next/navigation'
-import { getCurrentUser } from '@/actions/auth'
+import { getSessionUser } from '@/app/(spaces)/session'
+import { getViewContext } from '@/app/(spaces)/view-context'
+import { projectViewDecision } from '../../detail-data'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { SprintDetailView } from '@/components/dashboard/SprintDetailView'
@@ -28,10 +30,11 @@ export default async function SprintDetailPage({
 }) {
   const { username, project: projectId, sprint: sprintId } = await params
 
-  const user = await getCurrentUser()
+  const user = await getSessionUser()
   if (!user || user.username !== username) redirect('/login')
 
-  const isClient = user.role === 'client'
+  const ctx = await getViewContext(user)
+  const isClient = ctx.experience === 'client'
   const payload = await getPayload({ config })
 
   let project: Project
@@ -40,6 +43,12 @@ export default async function SprintDetailPage({
   } catch {
     notFound()
   }
+
+  // Same ownership gate as the project layout/page — the layout alone doesn't
+  // protect this page.
+  const decision = projectViewDecision(user, ctx, project)
+  if (decision === 'not-owner') redirect(`/u/${username}`)
+  if (decision === 'not-assigned') notFound()
 
   let sprint: Sprint
   try {
