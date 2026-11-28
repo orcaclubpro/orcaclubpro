@@ -93,7 +93,8 @@ export async function changeUserPassword({
   try {
     const currentUser = await getCurrentUser()
     if (!currentUser) return { success: false, error: 'Unauthorized' }
-    if (currentUser.role === 'client') return { success: false, error: 'Not allowed' }
+    // Every role (clients included) may change their own password; the current
+    // password is always required and verified below.
     if (!newPassword || newPassword.length < 8) {
       return { success: false, error: 'New password must be at least 8 characters' }
     }
@@ -116,7 +117,9 @@ export async function changeUserPassword({
       id: currentUser.id,
       data: { password: newPassword } as any,
       overrideAccess: true,
-      context: { skipClientAccountSync: true, skipNameValidation: true },
+      // skipClientWelcomeEmail: a client's password change must never re-send the
+      // account-setup email (that hook is create-only today; this keeps it so).
+      context: { skipClientAccountSync: true, skipNameValidation: true, skipClientWelcomeEmail: true },
     })
 
     return { success: true }
