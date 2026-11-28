@@ -507,7 +507,7 @@ export async function sendGenericInvoiceEmail(
         contentType: 'application/pdf',
       }]
     } catch (err) {
-      payload.logger.error(`[Invoice] PDF generation failed — sending without attachment:`, err)
+      payload.logger.error({ err: err }, `[Invoice] PDF generation failed — sending without attachment:`)
     }
 
     // The footer note claims an invoice PDF is attached — only say so when one is.
@@ -548,7 +548,7 @@ export async function sendGenericInvoiceEmail(
       invoice: invoiceEntry,
     }
   } catch (error) {
-    payload.logger.error(`[Invoice] Failed to send invoice:`, error)
+    payload.logger.error({ err: error }, `[Invoice] Failed to send invoice:`)
     return {
       success: false,
       message: error instanceof Error ? error.message : 'Failed to send invoice',
@@ -586,7 +586,7 @@ export async function sendInvoiceCopyToAddresses(
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unknown error'
       errors.push(`${recipient}: ${msg}`)
-      payload.logger.error(`[InvoiceCopy] Failed to send to ${recipient}:`, error)
+      payload.logger.error({ err: error }, `[InvoiceCopy] Failed to send to ${recipient}:`)
     }
   }
   return { success: sent > 0, sent, errors }
@@ -726,7 +726,7 @@ export async function sendSowToAddresses(
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unknown error'
       errors.push(`${recipient}: ${msg}`)
-      payload.logger.error(`[SOW] Failed to send to ${recipient}:`, error)
+      payload.logger.error({ err: error }, `[SOW] Failed to send to ${recipient}:`)
     }
   }
   return { success: sent > 0, sent, errors }
@@ -901,7 +901,7 @@ export async function sendPaymentScheduleEmail(
     })
     payload.logger.info(`[PaymentSchedule] Sent to ${data.customerEmail} for ${data.packageName}`)
   } catch (error) {
-    payload.logger.error(`[PaymentSchedule] Failed to send:`, error)
+    payload.logger.error({ err: error }, `[PaymentSchedule] Failed to send:`)
   }
 }
 
@@ -1164,7 +1164,7 @@ export async function sendProposalEmailToAddresses(
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unknown error'
       errors.push(`${recipient}: ${msg}`)
-      payload.logger.error(`[Proposal] Failed to send to ${recipient}:`, error)
+      payload.logger.error({ err: error }, `[Proposal] Failed to send to ${recipient}:`)
     }
   }
   return { success: sent > 0, sent, errors }

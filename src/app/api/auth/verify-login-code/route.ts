@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       payload.logger.info(`[Login 2FA] User ${email} successfully authenticated with 2FA`)
 
       // Ensure we have a valid token
-      if (!loginResult.token) {
+      if (!loginResult.token || !loginResult.user) {
         return NextResponse.json(
           { success: false, message: 'Failed to generate authentication token' },
           { status: 500 }
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
 
       return response
     } catch (error) {
-      payload.logger.error(`[Login 2FA] Error authenticating user ${email}:`, error)
+      payload.logger.error({ err: error }, `[Login 2FA] Error authenticating user ${email}:`)
       return NextResponse.json(
         { success: false, message: 'Error authenticating user' },
         { status: 500 }

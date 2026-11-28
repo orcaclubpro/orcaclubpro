@@ -520,8 +520,8 @@ export async function sendPaymentConfirmationEmails(
   } catch (error) {
     // Non-blocking — log but don't rethrow so the webhook still returns 200
     payload.logger.error(
+      { err: error },
       `[PaymentConfirmation] Failed to send emails for order ${orderId}:`,
-      error,
     )
     return false
   }
@@ -563,8 +563,8 @@ export async function sendPaymentReceiptOnce(
     claimed = Boolean(prior)
   } catch (error) {
     payload.logger.error(
+      { err: error },
       `[PaymentConfirmation] Could not claim receipt send for order ${orderId}:`,
-      error,
     )
     return false
   }
@@ -584,8 +584,8 @@ export async function sendPaymentReceiptOnce(
       await model.updateOne({ _id: orderId }, { $unset: { paymentReceiptSentAt: '' } })
     } catch (error) {
       payload.logger.error(
+        { err: error },
         `[PaymentConfirmation] Could not release receipt claim for order ${orderId}:`,
-        error,
       )
     }
   }

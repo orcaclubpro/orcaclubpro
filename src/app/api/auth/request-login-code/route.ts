@@ -46,6 +46,9 @@ export async function POST(request: Request) {
 
       // If login successful, user credentials are valid
       const user = loginResult.user
+      if (!user) {
+        throw new Error('Login returned no user')
+      }
 
       // Check if account is verified (for new account 2FA)
       if (!user.twoFactorVerified) {

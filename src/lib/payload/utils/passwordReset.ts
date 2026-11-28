@@ -190,7 +190,7 @@ export async function sendPasswordResetEmail(
 
     payload.logger.info(`[Password Reset] Reset email sent to ${email}`)
   } catch (error) {
-    payload.logger.error(`[Password Reset] Failed to send reset email to ${email}:`, error)
+    payload.logger.error({ err: error }, `[Password Reset] Failed to send reset email to ${email}:`)
     throw error
   }
 }

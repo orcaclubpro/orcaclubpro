@@ -61,8 +61,8 @@ export const createShopifyCustomerHook: CollectionBeforeChangeHook = async ({
   } catch (error) {
     // Log error but don't block client account creation
     req.payload.logger.error(
+      { err: error },
       `[Client Account] Error creating Shopify customer for ${data.email}:`,
-      error
     )
   }
 

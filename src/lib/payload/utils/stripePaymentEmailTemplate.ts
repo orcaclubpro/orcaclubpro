@@ -330,7 +330,7 @@ export async function sendStripePaymentEmail(
 
     payload.logger.info(`[Stripe Payment Email] Sent to ${orderData.customerEmail} for order ${orderData.orderNumber}`)
   } catch (error) {
-    payload.logger.error(`[Stripe Payment Email] Failed to send to ${orderData.customerEmail}:`, error)
+    payload.logger.error({ err: error }, `[Stripe Payment Email] Failed to send to ${orderData.customerEmail}:`)
     throw error
   }
 }

@@ -200,7 +200,7 @@ export async function sendTwoFactorEmail(
 
     payload.logger.info(`[2FA] Verification email sent to ${email}`)
   } catch (error) {
-    payload.logger.error(`[2FA] Failed to send verification email to ${email}:`, error)
+    payload.logger.error({ err: error }, `[2FA] Failed to send verification email to ${email}:`)
     throw error
   }
 }
@@ -258,7 +258,7 @@ export async function verifyTwoFactorCode(
     payload.logger.info(`[2FA] User ${userId} successfully verified`)
     return { success: true, message: 'Account verified successfully!' }
   } catch (error) {
-    payload.logger.error(`[2FA] Verification error for user ${userId}:`, error)
+    payload.logger.error({ err: error }, `[2FA] Verification error for user ${userId}:`)
     return { success: false, message: 'An error occurred during verification' }
   }
 }

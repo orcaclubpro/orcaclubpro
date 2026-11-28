@@ -42,7 +42,7 @@ export const sendTwoFactorEmailHook: CollectionAfterChangeHook = async ({
       return doc
     }
   } catch (error) {
-    payload.logger.error(`[2FA Hook] Error checking user count:`, error)
+    payload.logger.error({ err: error }, `[2FA Hook] Error checking user count:`)
     // Continue with normal 2FA flow if count check fails
   }
 
@@ -74,13 +74,13 @@ export const sendTwoFactorEmailHook: CollectionAfterChangeHook = async ({
 
         payload.logger.info(`[2FA Hook] Successfully sent verification email to ${doc.email}`)
       } catch (error) {
-        payload.logger.error(`[2FA Hook] Error processing 2FA for user ${doc.id}:`, error)
+        payload.logger.error({ err: error }, `[2FA Hook] Error processing 2FA for user ${doc.id}:`)
       }
     })
 
     return doc
   } catch (error) {
-    payload.logger.error(`[2FA Hook] Critical error in sendTwoFactorEmailHook:`, error)
+    payload.logger.error({ err: error }, `[2FA Hook] Critical error in sendTwoFactorEmailHook:`)
     // Don't throw - allow user creation to succeed even if email fails
     return doc
   }

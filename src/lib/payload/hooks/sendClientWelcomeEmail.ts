@@ -67,8 +67,8 @@ export const sendClientWelcomeEmailHook: CollectionAfterChangeHook = async ({
       payloadInstance.logger.info(`[Client Welcome] Welcome email sent to ${doc.email}`)
     } catch (error) {
       payloadInstance.logger.error(
+        { err: error },
         `[Client Welcome] Failed to send welcome email to ${doc.email}:`,
-        error
       )
     }
   })
