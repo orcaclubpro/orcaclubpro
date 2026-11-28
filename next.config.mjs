@@ -17,6 +17,12 @@ const nextConfig = {
   // failure that never shows up locally, where the repo is on disk anyway.
   // Scoped to `/*` rather than the one route because a Server Action can be
   // bundled wherever it is imported, and 140KB is not worth a silent outage.
+  // Loaded at runtime by @payloadcms/plugin-stripe (dynamic import hidden from the
+  // bundler) to keep webhook handlers alive after the 200 via waitUntil. External so
+  // it stays a real node_modules package that output tracing copies (with deps);
+  // payload.config.ts imports it so the trace sees it.
+  serverExternalPackages: ['@vercel/functions'],
+
   outputFileTracingIncludes: {
     '/*': ['src/lib/forms/**/*'],
   },

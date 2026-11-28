@@ -1,6 +1,11 @@
 import sharp from 'sharp'
 import { seoPlugin } from '@payloadcms/plugin-seo'
 import { stripePlugin } from '@payloadcms/plugin-stripe'
+// plugin-stripe (3.94) wraps webhook handlers in `waitUntil` from @vercel/functions,
+// loaded with a runtime import the bundler can't see, so on Vercel the handlers keep
+// running after the 200 instead of being frozen mid-write. This import (the package is
+// in next.config serverExternalPackages) makes Next trace it into the server output.
+import '@vercel/functions'
 import {
   handleInvoicePaid,
   handleInvoicePaymentFailed,
