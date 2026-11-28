@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
 import { BOT_ACTORS, isValidActor } from './actor'
-import { checkWriteInput, findMoneyKeys, isWriteTool, milestoneRef, prepareSowSave, WRITE_TOOL_FIELDS } from './writeGuard'
+import {
+  checkWriteInput,
+  findMoneyKeys,
+  isWriteTool,
+  milestoneRef,
+  prepareSowSave,
+  sowDocumentMoneyChanges,
+  WRITE_TOOL_FIELDS,
+} from './writeGuard'
 
 const ACTOR = 'vegapunk'
 
@@ -255,3 +263,40 @@ describe('milestoneRef', () => {
     expect(checkWriteInput('toggle_milestone', { projectId: 'p', milestoneId: 'm', actor: 'orca' }).ok).toBe(true)
   })
 })
+
+describe('SOW money lock at the Payload level (#11, files.documentData)', () => {
+  const stored = {
+    projectOverview: 'Old',
+    lateFee: '5%',
+    netDays: '15',
+    projectItems: [{ name: 'Site', price: '1000' }],
+    clauseOverrides: { fees: 'Fees are…', scope: 'Scope…' },
+    clauseDisabled: ['venue'],
+  }
+
+  test('wording and non-money terms change freely', () => {
+    const next = { ...stored, projectOverview: 'New', revisionRounds: '3', warrantyDays: '60', clauseOverrides: { ...stored.clauseOverrides, scope: 'New scope' } }
+    expect(sowDocumentMoneyChanges(stored, next, { packageLinked: true })).toEqual([])
+  })
+
+  test('a stored money term or money clause that changes is caught', () => {
+    expect(sowDocumentMoneyChanges(stored, { ...stored, lateFee: '0%' }, { packageLinked: true })).toEqual(['documentData.lateFee'])
+    expect(
+      sowDocumentMoneyChanges(stored, { ...stored, clauseOverrides: { scope: 'Scope…' } }, { packageLinked: true }),
+    ).toEqual(['documentData.clauseOverrides.fees'])
+    expect(
+      sowDocumentMoneyChanges(stored, { ...stored, clauseDisabled: ['venue', 'payment'] }, { packageLinked: true }),
+    ).toEqual(['documentData.clauseDisabled.payment'])
+  })
+
+  test('package-linked pricing follows the package (stale copy not compared); standalone pricing is locked', () => {
+    const next = { ...stored, projectItems: [{ name: 'Site', price: '1200' }] }
+    expect(sowDocumentMoneyChanges(stored, next, { packageLinked: true })).toEqual([])
+    expect(sowDocumentMoneyChanges(stored, next, { packageLinked: false })).toEqual(['documentData.projectItems'])
+  })
+
+  test('a term the stored document lacks is left to the tool layer', () => {
+    expect(sowDocumentMoneyChanges(stored, { ...stored, reactivationFee: '500' }, { packageLinked: true })).toEqual([])
+  })
+})
+

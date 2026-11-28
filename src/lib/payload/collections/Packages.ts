@@ -4,7 +4,13 @@ import { restorePackageStripeIds, stripPackageStripeIds } from '../fields/packag
 import { fillLinePriceFromServiceItem } from '../fields/linePriceFromServiceItem'
 import { requireCatalogLines } from '../fields/requireCatalogLines'
 import { botContextField, guardBotContextWrite, stripBotContext } from '../fields/botContext'
-import { MONEY_FIELD_ACCESS, PACKAGE_MONEY, rejectMcpMoneyWrites, rejectDeniedMoneyWrites } from '../access/mcpMoney'
+import {
+  MONEY_FIELD_ACCESS,
+  PACKAGE_MONEY,
+  rejectMcpMoneyWrites,
+  rejectDeniedMoneyWrites,
+  rejectMcpPackageLineTermEdits,
+} from '../access/mcpMoney'
 
 const Packages: CollectionConfig = {
   slug: 'packages',
@@ -43,6 +49,7 @@ const Packages: CollectionConfig = {
     beforeOperation: [rejectDeniedMoneyWrites('packages', PACKAGE_MONEY), requireCatalogLines],
     beforeChange: [
       rejectMcpMoneyWrites('packages', PACKAGE_MONEY),
+      rejectMcpPackageLineTermEdits,
       // After the MCP guard: it judges the caller's input, not the catalog price.
       fillLinePriceFromServiceItem,
       restorePackageStripeIds,

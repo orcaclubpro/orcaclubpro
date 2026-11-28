@@ -484,10 +484,11 @@ export function registerOrcaclubTools(server: McpServer): void {
               .describe('Required. Service catalog item id (list_service_items); sets the price.'),
             name: z.string(),
             description: z.string().optional(),
-            quantity: z.number().optional(),
+            quantity: z.number().int().min(1).max(1000).optional().describe('Whole number, 1-1000. Default 1.'),
             hours: z
               .number()
               .positive()
+              .max(1000)
               .optional()
               .describe('Required for an hourly service item: the line is priced defaultRate × hours.'),
             isRecurring: z.boolean().optional(),

@@ -297,3 +297,43 @@ export function prepareSowSave(
 
   return { ok: true, sowData }
 }
+
+/** SOW money fields a package-linked file re-derives from its package on every read (mergePackageSowData). */
+const PACKAGE_OWNED_SOW_MONEY = ['pricingType', 'projectItems', 'retainerItems', 'paymentSchedule'] as const
+
+/**
+ * Payload-level half of the SOW money lock (files.documentData, Files beforeChange
+ * hook under the MCP marker): the money paths an update changes in a stored SOW.
+ * `prepareSowSave` is the tool-layer half; this one also covers a REST PATCH of
+ * /api/files/:id made with an OAuth bearer or API key.
+ *
+ * - A money field is compared only when the stored document has it: older
+ *   documents lack some terms, and get_sow_draft fills those with the template
+ *   default, which save_sow then writes back. Setting one for the first time is
+ *   left to the tool layer, which compares against that default.
+ * - On a package-linked file the pricing and schedule are re-derived from the
+ *   package on every read (mergePackageSowData) and locked on the package itself,
+ *   so their stored copy is not compared (it is routinely stale).
+ * - Money clause wording and on/off must match the stored document.
+ */
+export function sowDocumentMoneyChanges(
+  stored: SowRecord | null | undefined,
+  incoming: SowRecord | null | undefined,
+  opts: { packageLinked: boolean },
+): string[] {
+  if (!stored || !incoming || typeof stored !== 'object' || typeof incoming !== 'object') return []
+  const skip = new Set<string>(opts.packageLinked ? PACKAGE_OWNED_SOW_MONEY : [])
+  const changed: string[] = SOW_MONEY_FIELDS.filter(
+    (f) => !skip.has(f) && f in stored && stable(incoming[f]) !== stable(stored[f]),
+  ).map((f) => `documentData.${f}`)
+  for (const id of SOW_MONEY_CLAUSES) {
+    if ((overridesOf(incoming)[id] ?? null) !== (overridesOf(stored)[id] ?? null)) {
+      changed.push(`documentData.clauseOverrides.${id}`)
+    }
+    if (disabledOf(incoming).includes(id) !== disabledOf(stored).includes(id)) {
+      changed.push(`documentData.clauseDisabled.${id}`)
+    }
+  }
+  return changed
+}
+
