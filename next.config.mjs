@@ -6,7 +6,7 @@ const nextConfig = {
   // Disable source maps in production to reduce memory usage
   productionBrowserSourceMaps: false,
 
-  // Turbopack configuration (stable in Next.js 15)
+  // Turbopack configuration (default bundler in Next.js 16)
   turbopack: {
     // Configure turbopack options if needed
   },
@@ -43,8 +43,6 @@ const nextConfig = {
       'sonner',
       'recharts'
     ],
-    // Enable webpack memory optimizations
-    webpackMemoryOptimizations: true,
     // Inline critical CSS to reduce render-blocking resources
     optimizeCss: true,
     // Client router cache: serve recently-visited dynamic routes (dashboard
@@ -53,19 +51,6 @@ const nextConfig = {
       dynamic: 30,
       static: 180,
     },
-  },
-  
-  // Webpack configuration for bun compatibility
-  webpack: (config, { isServer }) => {
-    // Optimize for bun runtime
-    if (process.env.USE_BUN_RUNTIME !== 'false') {
-      config.resolve.alias = {
-        ...config.resolve.alias,
-        // Add any bun-specific aliases here if needed
-      };
-    }
-    
-    return config;
   },
   
   // Build-time environment variables
@@ -83,7 +68,6 @@ const nextConfig = {
   
   // Image optimization
   images: {
-    domains: [],
     formats: ['image/avif', 'image/webp'],
   },
   

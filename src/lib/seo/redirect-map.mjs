@@ -1,5 +1,5 @@
 // Legacy → new-IA redirect map. Single source of truth, consumed by
-// next.config.mjs redirects() (301s) and src/middleware.ts (410s).
+// next.config.mjs redirects() (301s) and src/proxy.ts (410s).
 //
 // LIVE since the Phase-2 cutover (Aug 2026). Keep entries ≥ 1 year.
 //
@@ -70,5 +70,5 @@ export const LEGACY_REDIRECTS = [
 
 // Pages with no topical successor and no meaningful backlinks: honest 410
 // (a redirect to '/' would be treated as a soft-404 and consolidate nothing).
-// Served from middleware; redirects() cannot emit 410.
+// Served from the proxy (src/proxy.ts); redirects() cannot emit 410.
 export const GONE_PATHS = ['/studio', '/studio/sonar', '/products', '/merchandise']

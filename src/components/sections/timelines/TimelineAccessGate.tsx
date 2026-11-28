@@ -31,7 +31,7 @@ export default function TimelineAccessGate({ slug, eyebrow, title }: Props) {
           setError(result.error ?? 'Incorrect access code.')
         }
       } catch {
-        // The middleware answers 429 once the attempt budget is spent.
+        // The proxy (src/proxy.ts) answers 429 once the attempt budget is spent.
         setError('Too many attempts. Please wait a few minutes and try again.')
       }
     })

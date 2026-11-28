@@ -89,7 +89,7 @@ function rateLimitedResponse(retryAfter: number): NextResponse {
   )
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   const url = pathname + request.nextUrl.search
 
