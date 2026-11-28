@@ -34,12 +34,10 @@ const nextConfig = {
       '@payloadcms/next',
       '@payloadcms/richtext-lexical',
       'lucide-react',
-      '@radix-ui/react-avatar',
       '@radix-ui/react-dialog',
       '@radix-ui/react-dropdown-menu',
       '@radix-ui/react-label',
       '@radix-ui/react-progress',
-      '@radix-ui/react-scroll-area',
       '@radix-ui/react-select',
       '@radix-ui/react-separator',
       '@radix-ui/react-slot',
@@ -47,7 +45,6 @@ const nextConfig = {
       '@radix-ui/react-tabs',
       '@radix-ui/react-tooltip',
       'sonner',
-      'recharts'
     ],
     // Inline critical CSS to reduce render-blocking resources
     optimizeCss: true,
