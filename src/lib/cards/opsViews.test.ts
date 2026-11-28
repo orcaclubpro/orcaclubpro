@@ -118,7 +118,33 @@ describe('publisher identity and publish scope (audit 2026-11-24)', () => {
       'my_queue',
     ])
     const src = readFileSync(join(import.meta.dir, 'db.ts'), 'utf8')
-    expect(src).toContain('deleteMany({ view: { $in: publishedViews(snaps) }, publishedAt: { $lt: at } })')
+    expect(src).toContain('const swept = publishedViews(snaps, views)')
+    expect(src).toContain('deleteMany({ view: { $in: swept }, publishedAt: { $lt: at } })')
+  })
+
+  test('R4: declared views are swept even with no rows (last card closed)', () => {
+    expect(publishedViews([{ view: 'my_queue' }], ['card_get', 'my_queue'])).toEqual(['card_get', 'my_queue'])
+    const r = checkPublish({ actor: 'orca', views: ['card_get'], snapshots: [] })
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.views).toEqual(['card_get'])
+  })
+
+  test('R4: the declared list is validated and must cover every snapshot', () => {
+    const one = fixture.snapshots[0]
+    expect(checkPublish({ actor: 'orca', views: [], snapshots: [one] }).ok).toBe(false)
+    expect(checkPublish({ actor: 'orca', views: ['card_get', 'card_get'], snapshots: [] }).ok).toBe(false)
+    expect(checkPublish({ actor: 'orca', views: ['tasks'], snapshots: [] }).ok).toBe(false)
+    const other = VIEW_NAMES.find((v) => v !== one.view)!
+    expect(checkPublish({ actor: 'orca', views: [other], snapshots: [one] }).ok).toBe(false)
+    const ok = checkPublish({ actor: 'orca', views: [...VIEW_NAMES], snapshots: [one] })
+    expect(ok.ok).toBe(true)
+    if (ok.ok) expect(ok.views).toEqual([...VIEW_NAMES].sort())
+  })
+
+  test('without views, only carried views are swept (pre-R4 contract)', () => {
+    const r = checkPublish(fixture)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.views as string[]).toEqual(publishedViews(fixture.snapshots))
   })
 
   test('readers get publishedAt alongside the unchanged text', () => {

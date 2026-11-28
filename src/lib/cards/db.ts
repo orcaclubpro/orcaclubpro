@@ -190,28 +190,35 @@ export function findTaskEvents(taskId: string, limit: number) {
 
 /**
  * Replaces the stored view snapshots with one publish (one row per view + key). Throws on failure: the publish
- * route reports it to Fedora, which retries on its next run. Within each view the publish carries, rows it no
- * longer carries (a closed card) are dropped, so the mirror never serves a view Fedora stopped computing. Views
- * absent from the publish are left as they were.
+ * route reports it to Fedora, which retries on its next run. Within each view the publish is authoritative for
+ * (`views`: the ones it carries plus the ones it declares, see checkPublish), rows it no longer carries (a closed
+ * card, a drained queue, a view that went empty) are dropped, so the mirror never serves a view Fedora stopped
+ * computing. Views outside `views` are left as they were.
  */
-export function storeOpsViews(snaps: Array<{ view: string; key: string; text: string; sha256: string }>) {
+export function storeOpsViews(
+  snaps: Array<{ view: string; key: string; text: string; sha256: string }>,
+  views: readonly string[] = publishedViews(snaps),
+) {
   return withBudget(
     getDb().then(async (db) => {
       const col = db.collection('ops_views')
       const at = new Date()
       await col.createIndex({ view: 1, key: 1 }, { unique: true })
-      await col.bulkWrite(
-        snaps.map((s) => ({
-          updateOne: {
-            filter: { view: s.view, key: s.key },
-            update: { $set: { text: s.text, sha256: s.sha256, publishedAt: at } },
-            upsert: true,
-          },
-        })),
-        { ordered: false },
-      )
-      // Only the views this publish carries are swept: a publish of one view never empties the others.
-      await col.deleteMany({ view: { $in: publishedViews(snaps) }, publishedAt: { $lt: at } })
+      if (snaps.length) {
+        await col.bulkWrite(
+          snaps.map((s) => ({
+            updateOne: {
+              filter: { view: s.view, key: s.key },
+              update: { $set: { text: s.text, sha256: s.sha256, publishedAt: at } },
+              upsert: true,
+            },
+          })),
+          { ordered: false },
+        )
+      }
+      // Only the views this publish is authoritative for are swept: a publish of one view never empties the others.
+      const swept = publishedViews(snaps, views)
+      if (swept.length) await col.deleteMany({ view: { $in: swept }, publishedAt: { $lt: at } })
       return snaps.length
     }),
   )
