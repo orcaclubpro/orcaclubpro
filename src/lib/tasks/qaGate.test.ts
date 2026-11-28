@@ -60,8 +60,34 @@ describe('close gate bypasses (audit 2026-11-24)', () => {
     const withItems = { deliverables: [{ id: 'a', text: 'x' }], checklist: [{ id: 'b', text: 'y' }] }
     expect(trackedUpdateError({ deliverables: [] }, withItems)).toMatch(/deliverables can't be emptied/)
     expect(trackedUpdateError({ checklist: [] }, withItems)).toMatch(/checklist can't be emptied/)
-    expect(trackedUpdateError({ checklist: [{ text: 'z' }] }, withItems)).toBeNull()
+    expect(trackedUpdateError({ deliverables: [{ id: 'a', text: 'x' }] }, withItems)).toBeNull()
     expect(trackedUpdateError({ deliverables: [] }, { deliverables: [] })).toBeNull()
     expect(trackedUpdateError({}, withItems)).toBeNull()
+  })
+})
+
+describe('R1: task_update refuses a whole-list replace once rows exist', () => {
+  const withItems = {
+    deliverables: [{ id: 'a', text: 'x', status: 'open', owner: 'dev' }],
+    checklist: [{ id: 'b', text: 'y', status: 'done', proof: 'abc' }],
+  }
+
+  test('a new list over stored rows is refused, even when it keeps them', () => {
+    expect(trackedUpdateError({ checklist: [{ text: 'z' }] }, withItems)).toMatch(/replaced as a whole list/)
+    expect(
+      trackedUpdateError({ deliverables: [{ id: 'a', text: 'x', status: 'done', owner: 'dev' }] }, withItems),
+    ).toMatch(/task_add_items/)
+    expect(
+      trackedUpdateError({ checklist: [...withItems.checklist, { text: 'new' }] }, withItems),
+    ).toMatch(/replaced as a whole list/)
+  })
+
+  test('an unchanged restatement passes', () => {
+    expect(trackedUpdateError({ ...withItems }, withItems)).toBeNull()
+  })
+
+  test('a list with no stored rows can still be set', () => {
+    expect(trackedUpdateError({ checklist: [{ text: 'first' }] }, { checklist: [] })).toBeNull()
+    expect(trackedUpdateError({ deliverables: [{ text: 'first' }] }, {})).toBeNull()
   })
 })
