@@ -5,9 +5,19 @@ import Script from "next/script"
 import { Toaster } from "sonner"
 import { JsonLd } from "@/lib/seo/json-ld"
 import { organizationSchema, webSiteSchema } from "@/lib/seo/schema"
-import "./globals.css"
+import "@/app/globals.css"
 
-export const metadata: Metadata = {
+// The site's <html>/<body> document: fonts, sitewide JSON-LD, GTM, Toaster.
+//
+// There is deliberately no src/app/layout.tsx. Payload's admin ((payload)/layout)
+// renders its own <html><body>, and nesting it inside a second document made
+// React 19 / Next 16 drop the admin's server HTML (blank /admin, error #418).
+// So each route group is its own root layout — (frontend), (sonar), (spaces)
+// wrap their tree in <SiteDocument>, global-not-found.tsx does the same for
+// unmatched URLs, and (payload) keeps Payload's RootLayout. Navigating between
+// groups is a full page load, which is expected with multiple root layouts.
+
+export const siteMetadata: Metadata = {
   metadataBase: new URL('https://orcaclub.pro'),
   title: "ORCACLUB | Built to Surface",
   description:
@@ -87,11 +97,7 @@ export const metadata: Metadata = {
   },
 }
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export function SiteDocument({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${montserrat.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>

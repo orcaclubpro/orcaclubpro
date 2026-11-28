@@ -1,5 +1,8 @@
 /* THIS FILE WAS GENERATED AUTOMATICALLY BY PAYLOAD. */
 import config from '@payload-config'
+// Tailwind/globals first, as when the old app/layout.tsx wrapped the admin —
+// the custom admin components (order creation, timelines) use utility classes.
+import '../globals.css'
 import '@payloadcms/next/css'
 import type { ServerFunctionClient } from 'payload'
 import { handleServerFunctions, RootLayout } from '@payloadcms/next/layouts'

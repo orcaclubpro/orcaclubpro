@@ -46,6 +46,9 @@ const nextConfig = {
       '@radix-ui/react-tooltip',
       'sonner',
     ],
+    // app/global-not-found.tsx: the root 404 when there is no app/layout.tsx
+    // (each route group is its own root layout — see site-document.tsx).
+    globalNotFound: true,
     // Inline critical CSS to reduce render-blocking resources
     optimizeCss: true,
     // Client router cache: serve recently-visited dynamic routes (dashboard
