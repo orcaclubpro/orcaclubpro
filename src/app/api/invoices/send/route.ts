@@ -8,6 +8,7 @@ import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { sendGenericInvoiceEmail } from '@/lib/payload/utils/genericInvoiceEmailTemplate'
 import { headers } from 'next/headers'
+import { assertOrderAccess, StaffScopeError } from '@/lib/auth/staffScope'
 
 /**
  * POST /api/invoices/send
@@ -80,6 +81,19 @@ export async function POST(request: NextRequest) {
         { success: false, error: 'orderId is required' },
         { status: 400 }
       )
+    }
+
+    // Staff only; a `user` must be assigned to the order's client account.
+    try {
+      await assertOrderAccess(payload, user as any, String(orderId))
+    } catch (scopeError) {
+      if (scopeError instanceof StaffScopeError) {
+        return NextResponse.json(
+          { success: false, error: scopeError.message },
+          { status: scopeError.status }
+        )
+      }
+      throw scopeError
     }
 
     // Send invoice email (utility function handles everything)

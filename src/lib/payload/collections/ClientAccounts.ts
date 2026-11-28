@@ -26,10 +26,14 @@ const ClientAccounts: CollectionConfig = {
       // Admins can read all
       if (user.role === 'admin') return true
 
-      // Client users can only read their own account
-      if (user.role === 'client' && user.clientAccount) {
+      // Client users can only read their own account — and a client with no
+      // linked account gets nothing (it used to fall through to "all").
+      if (user.role === 'client') {
+        const own = user.clientAccount
+        const ownId = typeof own === 'object' && own !== null ? (own as { id?: string }).id : own
+        if (!ownId) return false
         return {
-          id: { equals: user.clientAccount },
+          id: { equals: ownId },
         }
       }
 
@@ -49,10 +53,14 @@ const ClientAccounts: CollectionConfig = {
       // Admins can update all
       if (user.role === 'admin') return true
 
-      // Client users can only update their own account
-      if (user.role === 'client' && user.clientAccount) {
+      // Client users can only update their own account — and a client with no
+      // linked account gets nothing (it used to fall through to "all").
+      if (user.role === 'client') {
+        const own = user.clientAccount
+        const ownId = typeof own === 'object' && own !== null ? (own as { id?: string }).id : own
+        if (!ownId) return false
         return {
-          id: { equals: user.clientAccount },
+          id: { equals: ownId },
         }
       }
 
