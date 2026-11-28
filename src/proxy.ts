@@ -11,12 +11,18 @@ import { GONE_PATHS } from '@/lib/seo/redirect-map.mjs'
 interface RateEntry { count: number; resetAt: number }
 const rateLimits = new Map<string, RateEntry>()
 
+const MAX_RATE_KEYS = 10_000
+
 function checkRateLimit(
   key: string,
   limit: number,
   windowMs: number,
 ): { allowed: boolean; retryAfter: number } {
   const now = Date.now()
+  // Per-path keys (/u/*) can grow the map; drop expired windows once it gets big.
+  if (rateLimits.size > MAX_RATE_KEYS) {
+    for (const [k, e] of rateLimits) if (now > e.resetAt) rateLimits.delete(k)
+  }
   const entry = rateLimits.get(key)
 
   if (!entry || now > entry.resetAt) {
@@ -63,9 +69,22 @@ const RATE_LIMIT_RULES: Record<string, [number, number]> = {
 // Server actions POST to the page URL with a `next-action` header, so path rules
 // above never see them. These pages host credential/code checks as actions:
 // /login → loginAction (password), /c/[slug] → verifyTimelineAccess (access code).
-const SERVER_ACTION_RATE_LIMITS: { key: string; match: (path: string) => boolean; rule: [number, number] }[] = [
+// /u/* → the dashboard, where every tab's mutations are server actions, including
+// unlockVault / verifyCurrentPassword (each failure is a password check). Keyed by
+// IP + exact path with a generous burst, so normal dashboard use never trips it but
+// scripted password guessing against the vault is capped (Payload's own login
+// lockout still applies on top).
+const SERVER_ACTION_RATE_LIMITS: {
+  key: string
+  match: (path: string) => boolean
+  rule: [number, number]
+  /** Bucket by IP + exact path (rule), plus an IP-wide cap across matching paths (aggregate). */
+  perPath?: boolean
+  aggregate?: [number, number]
+}[] = [
   { key: 'action:/login', match: (p) => p === '/login', rule: [10, 15 * 60 * 1000] },
   { key: 'action:/c', match: (p) => p.startsWith('/c/'), rule: [10, 15 * 60 * 1000] },
+  { key: 'action:/u', match: (p) => p.startsWith('/u/'), rule: [120, 60 * 1000], perPath: true, aggregate: [600, 60 * 1000] },
 ]
 
 function getClientIp(request: NextRequest): string {
@@ -154,7 +173,11 @@ export function proxy(request: NextRequest) {
     if (actionRule) {
       const [limit, windowMs] = actionRule.rule
       const ip = getClientIp(request)
-      const { allowed, retryAfter } = checkRateLimit(`${actionRule.key}:${ip}`, limit, windowMs)
+      const bucket = actionRule.perPath ? `${actionRule.key}:${ip}:${pathname}` : `${actionRule.key}:${ip}`
+      let { allowed, retryAfter } = checkRateLimit(bucket, limit, windowMs)
+      if (allowed && actionRule.aggregate) {
+        ;({ allowed, retryAfter } = checkRateLimit(`${actionRule.key}:${ip}:*`, ...actionRule.aggregate))
+      }
       if (!allowed) {
         console.warn(`[SECURITY] Rate limit hit for ${actionRule.key} from ${ip}`)
         return rateLimitedResponse(retryAfter)

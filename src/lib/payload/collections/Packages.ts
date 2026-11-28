@@ -1,5 +1,6 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionConfig, Where } from 'payload'
 import { adminOrUser, adminOnly, staffOnlyField } from '../access/index'
+import { assignedAccountIds, isScopeExempt } from '@/lib/auth/staffScope'
 import { restorePackageStripeIds, stripPackageStripeIds } from '../fields/packageStripeIds'
 import { fillLinePriceFromServiceItem } from '../fields/linePriceFromServiceItem'
 import { requireCatalogLines } from '../fields/requireCatalogLines'
@@ -22,9 +23,26 @@ const Packages: CollectionConfig = {
   },
   access: {
     create: adminOrUser,
-    read: ({ req: { user } }) => {
+    // admin: all. `user`: templates, packages attached to no client, and packages on
+    // accounts they're assigned to (same rule as the dashboard loaders, staffScope).
+    // MCP-marked staff are exempt (isScopeExempt), so the MCP package tools keep
+    // their reach. client: their own proposals.
+    read: async ({ req }) => {
+      const { user } = req
       if (!user) return false
-      if (user.role === 'admin' || user.role === 'user') return true
+      if (user.role === 'admin' || user.role === 'user') {
+        if (isScopeExempt(user, req)) return true
+        const ids = await assignedAccountIds(req.payload, user)
+        if (ids === 'all') return true
+        return {
+          or: [
+            { type: { equals: 'template' } },
+            { clientAccount: { exists: false } },
+            { clientAccount: { equals: null } },
+            ...(ids.length > 0 ? [{ clientAccount: { in: ids } }] : []),
+          ],
+        } as Where
+      }
       if (user.role === 'client' && user.clientAccount) {
         const clientAccountId =
           typeof user.clientAccount === 'string'

@@ -1,4 +1,4 @@
-import type { CollectionConfig, FieldHook } from 'payload'
+import type { CollectionConfig, FieldAccess, FieldHook } from 'payload'
 import { adminOnly, adminOrUser } from '../access'
 import { adminOrProjectMember } from '../access'
 import { encryptField, decryptField } from '../utils/fieldEncryption'
@@ -16,18 +16,32 @@ const decryptAfterRead: FieldHook = ({ value }) => {
   return decrypted !== null ? decrypted : value
 }
 
+/**
+ * Vault fields (username, password, secrets) are never returned by an
+ * access-checked read: REST, GraphQL, the admin panel, or a Local API call made
+ * with `overrideAccess: false`. Payload skips field access for trusted server
+ * code (`overrideAccess: true`), which is how the one reader that may return
+ * them works: `getVaultSecrets` (src/actions/credentials.ts), after a signed
+ * vault unlock and a per-project access check. Page loaders select metadata only.
+ * Writes are unchanged (staff set them from the dashboard; the admin panel no
+ * longer shows them).
+ */
+const vaultFieldRead: FieldAccess = () => false
+const VAULT_FIELD_ACCESS = { read: vaultFieldRead } as const
+
 const Credentials: CollectionConfig = {
   slug: 'credentials',
   // SECURITY: keep decrypted secrets off the public API surface. GraphQL is
-  // disabled entirely, and collection-level read is staff-only so a client
-  // cannot GET /api/credentials to pull cleartext secrets. Clients still view
+  // disabled entirely, and the vault fields have read access `false`, so no
+  // access-checked read (GET /api/credentials, admin panel) returns them, to
+  // staff or clients. Clients still view
   // their own project's credentials through the server-rendered portal and the
   // vetted server actions in src/actions/credentials.ts (which run via the
   // Local API and enforce project ownership + the vault session).
   graphQL: false,
   admin: {
     useAsTitle: 'title',
-    defaultColumns: ['title', 'project', 'website', 'username', 'updatedAt'],
+    defaultColumns: ['title', 'project', 'website', 'updatedAt'],
     group: 'Project Management',
     description: 'Secure per-project credentials with passwords and secrets encrypted at rest',
   },
@@ -67,6 +81,7 @@ const Credentials: CollectionConfig = {
     {
       name: 'username',
       type: 'text',
+      access: VAULT_FIELD_ACCESS,
       admin: {
         description: 'Username or email address',
       },
@@ -74,6 +89,7 @@ const Credentials: CollectionConfig = {
     {
       name: 'password',
       type: 'text',
+      access: VAULT_FIELD_ACCESS,
       admin: {
         description: 'Password (encrypted at rest using AES-256-GCM)',
       },
@@ -85,6 +101,7 @@ const Credentials: CollectionConfig = {
     {
       name: 'secrets',
       type: 'array',
+      access: VAULT_FIELD_ACCESS,
       admin: {
         description: 'Additional key/value secrets (API keys, tokens, environment variables)',
       },

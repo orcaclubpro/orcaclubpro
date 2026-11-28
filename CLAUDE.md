@@ -235,9 +235,9 @@ adminOrUserOrOwnOrder     // Staff, or the client whose clientAccount owns the o
 | Tasks | adminOrUser | adminOrAssigned | adminOrAssigned | adminOnly |
 | Sprints | adminOrUser | adminOrProjectMember | adminOrProjectMember | adminOnly |
 | Files | adminOrUser | adminOrProjectMember | adminOrProjectMember | adminOnly |
-| Packages | adminOrUser | custom (staff or owning client) | adminOrUser | adminOnly |
+| Packages | adminOrUser | custom (admin all; `user` templates + no-client + assigned accounts; MCP exempt; owning client's proposals) | adminOrUser | adminOnly |
 | ServiceItems | adminOrUser | adminOrUser | adminOrUser | adminOnly |
-| Credentials | adminOrUser | adminOrProjectMember | adminOrUser | adminOnly |
+| Credentials | adminOrUser | adminOrProjectMember (vault fields `username`/`password`/`secrets` read: never; only `getVaultSecrets` returns them) | adminOrUser | adminOnly |
 | WebhookEvents | internal | adminOnly | adminOnly | adminOnly |
 | OAuthGrants | internal | adminOrOwnGrant | adminOrOwnGrant | adminOnly |
 | Media | authenticated | anyone | authenticated | authenticated |
