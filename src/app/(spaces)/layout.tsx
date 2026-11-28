@@ -1,3 +1,4 @@
+import type { Metadata } from "next"
 import { getPayload } from "payload"
 import config from "@payload-config"
 import { SpacesHeader } from "@/components/layout/spaces-header"
@@ -9,9 +10,12 @@ import { effectiveExperience, getPreviewClientId } from "./preview"
 import { HeaderTitleProvider } from "./HeaderTitleContext"
 import { PackageCountProvider } from "./PackageCountContext"
 import { ThemeProvider } from "./ThemeContext"
+import { SiteDocument, siteMetadata } from "@/components/layout/site-document"
 import { countClientProposalPackages, resolveActiveClientAccount } from "./u/[username]/dashboard-data"
 import { THEMES, DEFAULT_THEME } from "./themes"
 import type { ThemeId } from "./themes"
+
+export const metadata: Metadata = siteMetadata
 
 export default async function SpacesLayout({
   children,
@@ -44,6 +48,7 @@ export default async function SpacesLayout({
     .join(';')
 
   return (
+    <SiteDocument>
     <ThemeProvider initialTheme={initialTheme} username={user?.username ?? undefined}>
     <HeaderTitleProvider>
     <PackageCountProvider initialCount={packageCount}>
@@ -89,5 +94,6 @@ export default async function SpacesLayout({
     </PackageCountProvider>
     </HeaderTitleProvider>
     </ThemeProvider>
+    </SiteDocument>
   )
 }

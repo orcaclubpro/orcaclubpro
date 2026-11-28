@@ -1,9 +1,9 @@
 import Link from 'next/link'
 
-// Prevent static generation of this page
-export const dynamic = 'force-dynamic'
-
-export default function NotFound() {
+// Shared 404 body. Rendered by app/global-not-found.tsx (unmatched URLs, in
+// its own <SiteDocument>) and by each route group's not-found.tsx (notFound()
+// thrown inside that group, inside the group's root layout).
+export function NotFoundContent() {
   return (
     <div className="min-h-screen flex items-center justify-center px-4">
       <div className="text-center">

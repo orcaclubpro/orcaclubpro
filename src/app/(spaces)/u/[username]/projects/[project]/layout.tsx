@@ -43,7 +43,7 @@ export default async function ProjectLayout({
               <AlertCircle className="size-7 text-red-400" />
             </div>
             <h2 className="text-xl font-semibold text-[var(--space-text-primary)] mb-2">Access Denied</h2>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-[var(--space-text-muted)]">
               You do not have permission to view this project.
             </p>
           </div>
