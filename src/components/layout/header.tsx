@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import {
   X, ArrowRight, Clock, Code2, Server, Search, Sparkles, MapPin,
   TrendingUp, Megaphone, Rocket, ShoppingBag, Target, User,
-  LogOut, LayoutDashboard, ChevronDown, Cpu,
+  LogOut, LayoutDashboard, ChevronDown, Cpu, Workflow,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { logoutAction } from "@/actions/auth"
@@ -31,6 +31,7 @@ const ICONS: Record<string, LucideIcon> = {
   '/get-found/google-ads': Target,
   '/get-found/meta-ads': Megaphone,
   '/get-found/ai-integration': Cpu,
+  '/operations/ai-integration': Workflow,
 }
 
 const HUBS = NAV_ITEMS.filter((item) => item.children?.length)
@@ -324,6 +325,8 @@ export function Header({ user }: { user?: HeaderUser | null } = {}) {
 
                   {/* ── SUPPORTING ── spokes and related offers */}
                   <div className="w-72 px-8 py-8 bg-zinc-800/20">
+                    {supporting.length > 0 && (
+                    <>
                     <div className="flex items-center gap-4 mb-6">
                       <span className="text-[9px] tracking-[0.45em] uppercase font-semibold text-zinc-500">
                         {hub.href === '/get-found' ? 'Channels' : 'After Launch'}
@@ -357,8 +360,10 @@ export function Header({ user }: { user?: HeaderUser | null } = {}) {
                         )
                       })}
                     </div>
+                    </>
+                    )}
 
-                    <div className="border-t border-zinc-800 pt-4 space-y-0.5">
+                    <div className={`space-y-0.5 ${supporting.length > 0 ? 'border-t border-zinc-800 pt-4' : ''}`}>
                       <Link
                         href="/pricing"
                         className="group flex items-center justify-between px-3 py-1.5 rounded-md hover:bg-zinc-800/50 transition-colors"
