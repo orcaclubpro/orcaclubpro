@@ -6,6 +6,13 @@ const nextConfig = {
   // Disable source maps in production to reduce memory usage
   productionBrowserSourceMaps: false,
 
+  // Lint runs as its own step (`bun run lint`). Until eslint.config.mjs came
+  // back the build never linted (no config = skipped), so keep it that way:
+  // no extra time or memory in a build that already needs a 4GB heap.
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
+
   // Turbopack configuration (stable in Next.js 15)
   turbopack: {
     // Configure turbopack options if needed
