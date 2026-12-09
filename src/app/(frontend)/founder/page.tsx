@@ -29,7 +29,7 @@ export const metadata = buildMetadata({
 
 const details = [
   { term: 'Role', value: 'Founder & Operator' },
-  { term: 'Based in', value: 'Orange County, California' },
+  { term: 'Studio', value: 'ORCACLUB is based in Orange County, California' },
   { term: 'Builds with', value: 'Next.js, Payload CMS, Shopify' },
 ]
 

@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import ScrollReveal from '@/components/layout/scroll-reveal'
 import { PageShell } from '@/components/marketing/PageShell'
 import { Section } from '@/components/marketing/Section'
@@ -122,14 +121,6 @@ export default function AboutPage() {
               because the work rarely stops at a website. Most projects are really operations
               problems — intake that goes to voicemail, orders that get re-keyed by hand, a business
               invisible in local search — and the site is just where the fix lives.
-            </p>
-            <p>
-              <Link
-                href="/founder"
-                className="text-gray-300 underline underline-offset-4 decoration-white/20 hover:text-white transition-colors"
-              >
-                Meet the founder
-              </Link>
             </p>
           </div>
         </ScrollReveal>
