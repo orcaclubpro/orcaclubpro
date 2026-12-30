@@ -59,8 +59,6 @@ export const LEGACY_REDIRECTS = [
   // Retarget /portfolio → /work when /work ships with real case studies.
   { source: '/portfolio', destination: '/websites' },
   { source: '/insights', destination: '/sonar' },
-  // /about stays live in the new IA; the solo-operator story folds into it.
-  { source: '/founder', destination: '/about' },
 
   // --- SONAR consolidation: the internal /s mount is gone; the subdomain
   // 301s to the main domain via the host-scoped rules in next.config.mjs.

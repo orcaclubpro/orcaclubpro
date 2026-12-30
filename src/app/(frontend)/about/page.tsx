@@ -4,9 +4,8 @@ import { Section } from '@/components/marketing/Section'
 import { SectionHeader } from '@/components/marketing/SectionHeader'
 import { CtaSection } from '@/components/marketing/CtaSection'
 import { JsonLd } from '@/lib/seo/json-ld'
-import { breadcrumbSchema } from '@/lib/seo/schema'
+import { breadcrumbSchema, founderSchema } from '@/lib/seo/schema'
 import { buildMetadata } from '@/lib/seo/meta'
-import { BASE_URL, ORG_ID } from '@/lib/seo/site'
 import { Check, X } from 'lucide-react'
 
 export const metadata = buildMetadata({
@@ -64,23 +63,7 @@ const refusals = [
 
 export default function AboutPage() {
   const jsonLd: object[] = [
-    {
-      '@type': 'Person',
-      '@id': `${BASE_URL}/about#person`,
-      name: 'Chance Noonan',
-      jobTitle: 'Founder & Operator',
-      url: `${BASE_URL}/about`,
-      worksFor: { '@id': ORG_ID },
-      knowsAbout: [
-        'Web Development',
-        'Next.js',
-        'Payload CMS',
-        'Shopify',
-        'E-commerce',
-        'Search Visibility',
-        'Business Automation',
-      ],
-    },
+    founderSchema(),
     breadcrumbSchema([
       { name: 'Home', path: '/' },
       { name: 'About', path: '/about' },

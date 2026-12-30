@@ -72,6 +72,10 @@ export default function AiIntegrationSpokePage() {
           <Link href="/get-found/aeo" className={linkClass}>
             AEO
           </Link>
+          . For how whole workflows and back-office operations get automated end to end, see{' '}
+          <Link href="/operations/ai-integration" className={linkClass}>
+            AI integration for operations
+          </Link>
           .
         </>
       }

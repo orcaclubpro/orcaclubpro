@@ -23,6 +23,7 @@ const NEW_IA_ROUTES: Route[] = [
   // Hubs
   { path: '/websites', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/get-found', priority: 0.9, changeFrequency: 'monthly' },
+  { path: '/operations', priority: 0.8, changeFrequency: 'monthly' },
 
   // Money pages
   { path: '/websites/payload-cms', priority: 0.9, changeFrequency: 'monthly' },
@@ -41,10 +42,15 @@ const NEW_IA_ROUTES: Route[] = [
   { path: '/get-found/aeo', priority: 0.7, changeFrequency: 'monthly' },
   { path: '/get-found/ai-integration', priority: 0.8, changeFrequency: 'monthly' },
 
+  // Operations (AI automation for business operations)
+  { path: '/operations/ai-integration', priority: 0.8, changeFrequency: 'monthly' },
+
   // Decision + vertical + company
   { path: '/pricing', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/industries/professional-services', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/about', priority: 0.7, changeFrequency: 'monthly' },
+  { path: '/founder', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/built-to-surface', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/contact', priority: 0.7, changeFrequency: 'monthly' },
   { path: '/sonar', priority: 0.6, changeFrequency: 'monthly' },
 ]

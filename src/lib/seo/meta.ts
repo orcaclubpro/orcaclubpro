@@ -6,7 +6,8 @@ type BuildMetadataArgs = {
   description: string
   /** Route path starting with '/', e.g. '/websites/payload-cms'. Becomes the canonical. */
   path: string
-  ogImage?: string
+  /** Pass null when the route has its own opengraph-image.tsx: Next ignores that file if `images` is set. */
+  ogImage?: string | null
   ogType?: 'website' | 'article'
   noIndex?: boolean
   keywords?: string[]
@@ -43,13 +44,13 @@ export function buildMetadata({
       siteName: SITE_NAME,
       type: ogType,
       locale: 'en_US',
-      images: [{ url: ogImage, width: 1200, height: 630, alt: title }],
+      ...(ogImage ? { images: [{ url: ogImage, width: 1200, height: 630, alt: title }] } : {}),
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: [ogImage],
+      ...(ogImage ? { images: [ogImage] } : {}),
     },
   }
 }

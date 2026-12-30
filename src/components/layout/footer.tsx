@@ -31,7 +31,7 @@ export function Footer() {
   return (
     <footer className="relative z-10 bg-zinc-950 border-t border-zinc-800/80">
       <div className="max-w-7xl mx-auto px-8 py-20">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12">
           {/* Brand */}
           <div className="space-y-4">
             <h3 className={`${gothic.className} text-3xl text-white`}>ORCACLUB</h3>

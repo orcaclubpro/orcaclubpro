@@ -3,7 +3,7 @@
 // emitted once, by the root layout. FAQPage must only be emitted by pages that
 // visually render those FAQs (Google requirement) — one FAQ data array per
 // page feeds both the JSX accordion and faqSchema, never two copies.
-import { BASE_URL, ORG_ID, SITE_NAME, WEBSITE_ID } from './site'
+import { BASE_URL, FOUNDER_ID, ORG_ID, SITE_NAME, WEBSITE_ID } from './site'
 
 const abs = (path: string) => `${BASE_URL}${path === '/' ? '' : path}`
 
@@ -36,6 +36,26 @@ export function webSiteSchema() {
     url: BASE_URL,
     name: SITE_NAME,
     publisher: { '@id': ORG_ID },
+  }
+}
+
+export function founderSchema() {
+  return {
+    '@type': 'Person',
+    '@id': FOUNDER_ID,
+    name: 'Chance Noonan',
+    jobTitle: 'Founder & Operator',
+    url: `${BASE_URL}/about`,
+    worksFor: { '@id': ORG_ID },
+    knowsAbout: [
+      'Web Development',
+      'Next.js',
+      'Payload CMS',
+      'Shopify',
+      'E-commerce',
+      'Search Visibility',
+      'Business Automation',
+    ],
   }
 }
 

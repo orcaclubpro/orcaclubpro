@@ -115,6 +115,19 @@ export const NAV_ITEMS: NavItem[] = [
       },
     ],
   },
+  {
+    label: 'Operations',
+    href: '/operations',
+    description: 'AI automation for the work behind the business.',
+    children: [
+      {
+        label: 'AI Integration',
+        href: '/operations/ai-integration',
+        description: 'Workflows and back-office ops, automated with AI.',
+        featured: true,
+      },
+    ],
+  },
   { label: 'Pricing', href: '/pricing' },
   // /work is not built yet (needs the case-studies collection + real material).
   { label: 'Work', href: '/work', comingSoon: true },
@@ -147,6 +160,13 @@ export const FOOTER_LINKS: FooterColumn[] = [
       { label: 'Google Ads', href: '/get-found/google-ads' },
       { label: 'Meta Ads', href: '/get-found/meta-ads' },
       { label: 'AI Integration', href: '/get-found/ai-integration' },
+    ],
+  },
+  {
+    heading: 'Operations',
+    links: [
+      { label: 'Operations', href: '/operations' },
+      { label: 'AI Integration', href: '/operations/ai-integration' },
     ],
   },
   {
